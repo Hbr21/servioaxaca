@@ -1,23 +1,38 @@
 <script setup>
 import { ref, onMounted } from 'vue'
-import { apiProfesionales } from '../api'
+import { useRouter } from 'vue-router'
+import { apiProfesionales, apiSolicitudes } from '../api'
 import { useAuthStore } from '../stores/auth'
 import TarjetaProfesional from '../components/TarjetaProfesional.vue'
 
 const auth = useAuthStore()
+const router = useRouter()
+
 const profesionales = ref([])
 const oficios = ref([])
 const q = ref('')
 const oficio = ref('')
+const zona = ref('')
+const cargando = ref(true)
+const buscando = ref(false)
 const error = ref('')
+const mensaje = ref('')
+
+const solicitando = ref(null)
+const textoSolicitud = ref('')
+const enviando = ref(false)
 
 async function cargar(params = {}) {
   error.value = ''
+  buscando.value = true
   try {
     const { data } = await apiProfesionales.get('/profesionales', { params })
     profesionales.value = data
   } catch {
     error.value = 'No se pudo conectar con el servicio de profesionales'
+  } finally {
+    cargando.value = false
+    buscando.value = false
   }
 }
 
@@ -34,19 +49,62 @@ onMounted(async () => {
   if (ofs.status === 'fulfilled') {
     oficios.value = ofs.value.data
   }
+  cargando.value = false
 })
 
 function buscar() {
   const params = {}
   if (q.value.trim()) params.q = q.value.trim()
   if (oficio.value) params.oficio = oficio.value
+  if (zona.value.trim()) params.zona = zona.value.trim()
   cargar(params)
+}
+
+function seleccionarOficio(nombre) {
+  oficio.value = oficio.value === nombre ? '' : nombre
+  buscar()
 }
 
 function limpiar() {
   q.value = ''
   oficio.value = ''
+  zona.value = ''
   cargar()
+}
+
+function abrirSolicitud(p) {
+  if (!auth.logueado) {
+    router.push('/login')
+    return
+  }
+  solicitando.value = p
+  textoSolicitud.value = ''
+  mensaje.value = ''
+  error.value = ''
+}
+
+function cerrarSolicitud() {
+  solicitando.value = null
+  textoSolicitud.value = ''
+}
+
+async function enviarSolicitud() {
+  if (!solicitando.value) return
+  error.value = ''
+  enviando.value = true
+  const nombre = solicitando.value.nombre
+  try {
+    await apiSolicitudes.post('/solicitudes', {
+      publicacion_id: solicitando.value.id,
+      mensaje: textoSolicitud.value,
+    })
+    mensaje.value = `Solicitud enviada a ${nombre}. Puedes verla en tu Dashboard → Mis solicitudes.`
+    cerrarSolicitud()
+  } catch (e) {
+    error.value = e.response?.data?.error || 'No se pudo enviar la solicitud'
+  } finally {
+    enviando.value = false
+  }
 }
 </script>
 
@@ -71,31 +129,98 @@ function limpiar() {
   </section>
 
   <form class="card buscador" @submit.prevent="buscar">
-    <input v-model="q" placeholder="Buscar por oficio, nombre o colonia..." />
-    <select v-model="oficio">
+    <input v-model="q" placeholder="Buscar por oficio, nombre o descripción..." />
+    <input v-model="zona" placeholder="Zona o colonia (ej. Centro)" />
+    <select v-model="oficio" @change="buscar">
       <option value="">Todos los oficios</option>
       <option v-for="o in oficios" :key="o.id" :value="o.nombre">{{ o.nombre }}</option>
     </select>
     <div class="buscador-btns">
-      <button type="submit">Buscar</button>
+      <button type="submit" :disabled="buscando">
+        {{ buscando ? 'Buscando...' : 'Buscar' }}
+      </button>
       <button type="button" class="btn-secondary" @click="limpiar">Limpiar</button>
     </div>
   </form>
 
+  <div v-if="oficios.length" class="chips">
+    <button
+      type="button"
+      class="chip"
+      :class="{ active: oficio === '' }"
+      @click="oficio = ''; buscar()"
+    >
+      Todos
+    </button>
+    <button
+      v-for="o in oficios"
+      :key="o.id"
+      type="button"
+      class="chip"
+      :class="{ active: oficio === o.nombre }"
+      @click="seleccionarOficio(o.nombre)"
+    >
+      {{ o.nombre }}
+    </button>
+  </div>
+
   <div class="section-head">
     <div>
-      <h2>Profesionales disponibles</h2>
-      <p>Explora el directorio público o inicia sesión para enviar una solicitud</p>
+      <h2>Profesionales disponibles ({{ profesionales.length }})</h2>
+      <p>Explora el directorio o solicita un servicio directamente</p>
     </div>
   </div>
 
   <p v-if="error" class="alert alert-error">{{ error }}</p>
+  <p v-if="mensaje" class="alert alert-success">{{ mensaje }}</p>
+
+  <div v-if="cargando" class="skeleton-grid">
+    <div v-for="n in 6" :key="n" class="skeleton-card"></div>
+  </div>
+
   <div v-else-if="!profesionales.length" class="empty-state">
     No se encontraron profesionales con esos criterios.
   </div>
 
   <div v-else class="grid">
-    <TarjetaProfesional v-for="p in profesionales" :key="p.id" :profesional="p" />
+    <TarjetaProfesional v-for="p in profesionales" :key="p.id" :profesional="p">
+      <button
+        v-if="p.usuario_id && p.usuario_id !== auth.usuario?.id"
+        type="button"
+        @click="abrirSolicitud(p)"
+      >
+        {{ auth.logueado ? 'Solicitar servicio' : 'Inicia sesión para solicitar' }}
+      </button>
+    </TarjetaProfesional>
+  </div>
+
+  <div v-if="solicitando" class="modal-backdrop" @click.self="cerrarSolicitud">
+    <form class="modal-card" @submit.prevent="enviarSolicitud">
+      <div class="modal-head">
+        <div>
+          <h3>Solicitar servicio</h3>
+          <p class="modal-sub">
+            {{ solicitando.nombre }} · {{ solicitando.oficio }} ({{ solicitando.zona }})
+          </p>
+        </div>
+        <button type="button" class="modal-close" @click="cerrarSolicitud">✕</button>
+      </div>
+
+      <textarea
+        v-model="textoSolicitud"
+        rows="4"
+        placeholder="Describe qué necesitas, dirección aproximada o disponibilidad..."
+      ></textarea>
+
+      <div class="modal-actions">
+        <button type="submit" :disabled="enviando">
+          {{ enviando ? 'Enviando...' : 'Enviar solicitud' }}
+        </button>
+        <button type="button" class="btn-secondary" :disabled="enviando" @click="cerrarSolicitud">
+          Cancelar
+        </button>
+      </div>
+    </form>
   </div>
 </template>
 
@@ -171,9 +296,9 @@ function limpiar() {
 
 .buscador {
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) minmax(160px, 220px) auto;
+  grid-template-columns: minmax(200px, 1.4fr) minmax(150px, 1fr) minmax(160px, 210px) auto;
   gap: 0.65rem;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1rem;
 }
 
 .buscador-btns {
@@ -187,7 +312,29 @@ function limpiar() {
   gap: 1rem;
 }
 
-@media (max-width: 760px) {
+.modal-sub {
+  margin: 0.25rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 960px) {
+  .buscador {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .buscador-btns {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
   .hero {
     padding: 1.5rem 1.25rem;
   }

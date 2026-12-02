@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { apiProfesionales } from '../api'
 import { useAuthStore } from '../stores/auth'
 
@@ -8,6 +8,10 @@ const auth = useAuthStore()
 const publicaciones = ref([])
 const oficios = ref([])
 const editandoId = ref(null)
+const confirmarEliminarId = ref(null)
+const cargando = ref(true)
+const guardando = ref(false)
+const busqueda = ref('')
 const error = ref('')
 const mensaje = ref('')
 
@@ -33,9 +37,22 @@ async function cargar() {
   if (ofs.status === 'fulfilled') {
     oficios.value = ofs.value.data
   }
+  cargando.value = false
 }
 
 onMounted(cargar)
+
+const filtradas = computed(() => {
+  const txt = busqueda.value.trim().toLowerCase()
+  if (!txt) return publicaciones.value
+  return publicaciones.value.filter(
+    (p) =>
+      p.nombre?.toLowerCase().includes(txt) ||
+      p.oficio?.toLowerCase().includes(txt) ||
+      p.zona?.toLowerCase().includes(txt) ||
+      p.descripcion?.toLowerCase().includes(txt)
+  )
+})
 
 function limpiarForm() {
   editandoId.value = null
@@ -51,6 +68,7 @@ function limpiarForm() {
 function editar(p) {
   error.value = ''
   mensaje.value = ''
+  confirmarEliminarId.value = null
   editandoId.value = p.id
   form.value = {
     nombre: p.nombre || '',
@@ -64,6 +82,7 @@ function editar(p) {
 async function guardar() {
   error.value = ''
   mensaje.value = ''
+  guardando.value = true
   const payload = {
     nombre: form.value.nombre.trim(),
     oficio: form.value.oficio.trim(),
@@ -83,6 +102,8 @@ async function guardar() {
     await cargar()
   } catch (e) {
     error.value = e.response?.data?.error || 'No se pudo guardar la publicación'
+  } finally {
+    guardando.value = false
   }
 }
 
@@ -92,6 +113,7 @@ async function eliminar(id) {
   try {
     await apiProfesionales.delete(`/profesionales/${id}`)
     if (editandoId.value === id) limpiarForm()
+    confirmarEliminarId.value = null
     mensaje.value = 'Publicación eliminada.'
     await cargar()
   } catch (e) {
@@ -153,7 +175,9 @@ async function eliminar(id) {
       </label>
 
       <div class="acciones">
-        <button type="submit">{{ editandoId ? 'Guardar cambios' : 'Publicar servicio' }}</button>
+        <button type="submit" :disabled="guardando">
+          {{ guardando ? 'Guardando...' : editandoId ? 'Guardar cambios' : 'Publicar servicio' }}
+        </button>
         <button v-if="editandoId" type="button" class="btn-secondary" @click="limpiarForm">
           Cancelar
         </button>
@@ -161,12 +185,24 @@ async function eliminar(id) {
     </form>
 
     <div class="lista-panel">
-      <div v-if="!publicaciones.length && !error" class="empty-state">
+      <div v-if="publicaciones.length" class="search-bar">
+        <input v-model="busqueda" placeholder="Filtrar mis publicaciones..." />
+      </div>
+
+      <div v-if="cargando" class="skeleton-grid">
+        <div v-for="n in 4" :key="n" class="skeleton-card"></div>
+      </div>
+
+      <div v-else-if="!publicaciones.length && !error" class="empty-state">
         Aún no tienes publicaciones. Crea tu primer servicio con el formulario.
       </div>
 
-      <div class="grid">
-        <article v-for="p in publicaciones" :key="p.id" class="card item">
+      <div v-else-if="!filtradas.length" class="empty-state">
+        No hay publicaciones que coincidan con "{{ busqueda }}".
+      </div>
+
+      <div v-else class="grid">
+        <article v-for="p in filtradas" :key="p.id" class="card item">
           <div class="item-head">
             <h4>{{ p.nombre }}</h4>
             <span class="pill">{{ p.oficio }}</span>
@@ -174,9 +210,30 @@ async function eliminar(id) {
           <p class="zona">📍 {{ p.zona }}</p>
           <p v-if="p.descripcion" class="desc">{{ p.descripcion }}</p>
           <p v-if="p.telefono" class="tel">📞 {{ p.telefono }}</p>
-          <div class="acciones item-actions">
+
+          <div v-if="confirmarEliminarId === p.id" class="confirm-box">
+            <span>¿Eliminar esta publicación?</span>
+            <div class="acciones">
+              <button type="button" class="btn-danger" @click="eliminar(p.id)">Sí, eliminar</button>
+              <button
+                type="button"
+                class="btn-secondary"
+                @click="confirmarEliminarId = null"
+              >
+                No
+              </button>
+            </div>
+          </div>
+
+          <div v-else class="acciones item-actions">
             <button type="button" class="btn-secondary" @click="editar(p)">Editar</button>
-            <button type="button" class="btn-danger" @click="eliminar(p.id)">Eliminar</button>
+            <button
+              type="button"
+              class="btn-danger"
+              @click="confirmarEliminarId = p.id"
+            >
+              Eliminar
+            </button>
           </div>
         </article>
       </div>
@@ -217,6 +274,11 @@ async function eliminar(id) {
 
 .lista-panel {
   min-width: 0;
+}
+
+.search-bar {
+  margin-bottom: 1rem;
+  max-width: 360px;
 }
 
 .grid {
@@ -284,6 +346,18 @@ async function eliminar(id) {
 
 .item-actions button {
   flex: 1;
+}
+
+.confirm-box {
+  margin-top: auto;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.86rem;
+  color: var(--danger);
+  font-weight: 500;
 }
 
 @media (max-width: 960px) {

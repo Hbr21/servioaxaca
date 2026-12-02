@@ -97,6 +97,54 @@ app.get('/me', verificarToken, ah(async (req, res) => {
   res.json(rows[0]);
 }));
 
+app.put('/me', verificarToken, ah(async (req, res) => {
+  const { nombre, email, password } = req.body || {};
+  if (!nombre || !nombre.trim() || !email || !email.trim()) {
+    return res.status(400).json({ error: 'nombre y email son obligatorios' });
+  }
+  const emailNorm = email.trim().toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(emailNorm)) {
+    return res.status(400).json({ error: 'Correo inválido' });
+  }
+  if (password && password.length < 6) {
+    return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
+  }
+
+  try {
+    let rows;
+    if (password) {
+      const hash = await bcrypt.hash(password, 10);
+      ({ rows } = await pool.query(
+        `UPDATE auth.usuarios
+         SET nombre = $1, email = $2, password_hash = $3
+         WHERE id = $4
+         RETURNING id, nombre, email, rol`,
+        [nombre.trim(), emailNorm, hash, req.usuario.id]
+      ));
+    } else {
+      ({ rows } = await pool.query(
+        `UPDATE auth.usuarios
+         SET nombre = $1, email = $2
+         WHERE id = $3
+         RETURNING id, nombre, email, rol`,
+        [nombre.trim(), emailNorm, req.usuario.id]
+      ));
+    }
+
+    if (!rows.length) return res.status(404).json({ error: 'Usuario no encontrado' });
+    const usuario = rows[0];
+    const token = jwt.sign(
+      { id: usuario.id, rol: usuario.rol, nombre: usuario.nombre },
+      process.env.JWT_SECRET,
+      { expiresIn: '2h' }
+    );
+    res.json({ token, usuario });
+  } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ error: 'El correo ya está en uso' });
+    throw err;
+  }
+}));
+
 app.use((err, req, res, next) => {
   console.error(err);
   res.status(500).json({ error: 'Error interno del servidor' });

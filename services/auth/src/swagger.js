@@ -29,6 +29,15 @@ module.exports = {
           password: { type: 'string', example: 'secreto123' },
         },
       },
+      ActualizarPerfil: {
+        type: 'object',
+        required: ['nombre', 'email'],
+        properties: {
+          nombre: { type: 'string', example: 'Pedro Cruz' },
+          email: { type: 'string', example: 'pedro@correo.com' },
+          password: { type: 'string', example: 'nuevaClave123' },
+        },
+      },
     },
   },
   paths: {
@@ -69,6 +78,21 @@ module.exports = {
         responses: {
           200: { description: 'Usuario' },
           401: { description: 'Token faltante o inválido' },
+        },
+      },
+      put: {
+        summary: 'Actualiza el perfil del usuario autenticado',
+        tags: ['Autenticación'],
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/ActualizarPerfil' } } },
+        },
+        responses: {
+          200: { description: 'Perfil actualizado y nuevo token JWT' },
+          400: { description: 'Datos inválidos' },
+          401: { description: 'Token faltante o inválido' },
+          409: { description: 'El correo ya está en uso' },
         },
       },
     },

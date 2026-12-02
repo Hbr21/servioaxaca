@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import InicioCliente from '../components/InicioCliente.vue'
@@ -26,11 +26,66 @@ const menu = computed(() =>
         { id: 'inicio', texto: 'Explorar servicios', icono: '🔍' },
         { id: 'enviadas', texto: 'Mis solicitudes', icono: '📋' },
         { id: 'perfil', texto: 'Mi perfil', icono: '👤' },
-        { id: 'config', texto: 'Configuración', icono: '⚙️' },
       ]
 )
 
 const seccion = ref(esProfesional.value ? 'resumen' : 'inicio')
+
+const perfilForm = ref({
+  nombre: auth.usuario?.nombre || '',
+  email: auth.usuario?.email || '',
+  password: '',
+})
+const guardandoPerfil = ref(false)
+const perfilError = ref('')
+const perfilOk = ref('')
+
+function sincronizarFormulario() {
+  perfilForm.value.nombre = auth.usuario?.nombre || ''
+  perfilForm.value.email = auth.usuario?.email || ''
+  perfilForm.value.password = ''
+}
+
+watch(
+  () => auth.usuario,
+  () => {
+    sincronizarFormulario()
+  }
+)
+
+onMounted(async () => {
+  try {
+    await auth.cargarPerfil()
+    sincronizarFormulario()
+  } catch (e) {
+    if (e.response?.status === 401) {
+      auth.logout()
+      router.push('/login')
+    }
+  }
+})
+
+async function guardarPerfil() {
+  perfilError.value = ''
+  perfilOk.value = ''
+  guardandoPerfil.value = true
+  try {
+    const payload = {
+      nombre: perfilForm.value.nombre.trim(),
+      email: perfilForm.value.email.trim(),
+    }
+    if (perfilForm.value.password) {
+      payload.password = perfilForm.value.password
+    }
+    await auth.actualizarPerfil(payload)
+    perfilForm.value.password = ''
+    perfilOk.value = 'Perfil actualizado correctamente.'
+  } catch (e) {
+    perfilError.value = e.response?.data?.error || 'No se pudo actualizar el perfil'
+  } finally {
+    guardandoPerfil.value = false
+  }
+}
 
 const iniciales = computed(() => {
   const nombre = auth.usuario?.nombre || 'U'
@@ -92,7 +147,7 @@ function salir() {
         <div class="section-head">
           <div>
             <h2>Mi perfil</h2>
-            <p>Información de tu cuenta en ServiOaxaca</p>
+            <p>Actualiza tus datos de acceso y nombre visible en ServiOaxaca</p>
           </div>
         </div>
 
@@ -107,36 +162,44 @@ function salir() {
             </div>
           </div>
 
-          <dl class="info-grid">
-            <div class="info-item">
-              <dt>Nombre completo</dt>
-              <dd>{{ auth.usuario?.nombre }}</dd>
-            </div>
-            <div class="info-item">
-              <dt>Correo electrónico</dt>
-              <dd>{{ auth.usuario?.email }}</dd>
-            </div>
-            <div class="info-item">
-              <dt>Tipo de cuenta</dt>
-              <dd style="text-transform: capitalize">{{ auth.usuario?.rol }}</dd>
-            </div>
-          </dl>
-        </div>
-      </div>
+          <form class="perfil-form" @submit.prevent="guardarPerfil">
+            <label class="field">
+              <span>Nombre completo</span>
+              <input v-model="perfilForm.nombre" required placeholder="Tu nombre completo" />
+            </label>
 
-      <div v-else-if="seccion === 'config'" class="panel-simple">
-        <div class="section-head">
-          <div>
-            <h2>Configuración</h2>
-            <p>Preferencias y sesión activa</p>
-          </div>
-        </div>
+            <label class="field">
+              <span>Correo electrónico</span>
+              <input v-model="perfilForm.email" type="email" required placeholder="tu@correo.com" />
+            </label>
 
-        <div class="card">
-          <p class="muted-text">
-            Sesión iniciada como <strong>{{ auth.usuario?.email }}</strong>.
-          </p>
-          <button type="button" class="btn-danger" @click="salir">Cerrar sesión</button>
+            <label class="field">
+              <span>Nueva contraseña (opcional)</span>
+              <input
+                v-model="perfilForm.password"
+                type="password"
+                minlength="6"
+                placeholder="Déjalo vacío para mantener la actual"
+              />
+            </label>
+
+            <p v-if="perfilError" class="alert alert-error">{{ perfilError }}</p>
+            <p v-if="perfilOk" class="alert alert-success">{{ perfilOk }}</p>
+
+            <div class="perfil-actions">
+              <button type="submit" :disabled="guardandoPerfil">
+                {{ guardandoPerfil ? 'Guardando...' : 'Guardar cambios' }}
+              </button>
+              <button
+                type="button"
+                class="btn-secondary"
+                :disabled="guardandoPerfil"
+                @click="sincronizarFormulario"
+              >
+                Restablecer
+              </button>
+            </div>
+          </form>
         </div>
       </div>
     </section>
@@ -149,7 +212,7 @@ function salir() {
   grid-template-columns: 260px minmax(0, 1fr);
   gap: 1.5rem;
   align-items: start;
-  min-height: calc(100vh - 110px);
+  min-height: calc(100vh - 150px);
 }
 
 .sidebar {
@@ -265,7 +328,7 @@ function salir() {
 }
 
 .panel-simple {
-  max-width: 720px;
+  max-width: 640px;
 }
 
 .profile-card {
@@ -282,28 +345,28 @@ function salir() {
   border-bottom: 1px solid var(--border);
 }
 
-.info-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 1rem;
-  margin: 0;
+.perfil-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
 }
 
-.info-item dt {
-  font-size: 0.8rem;
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.field span {
+  font-size: 0.85rem;
+  font-weight: 500;
   color: var(--text-muted);
-  margin-bottom: 0.2rem;
 }
 
-.info-item dd {
-  margin: 0;
-  font-weight: 600;
-  word-break: break-word;
-}
-
-.muted-text {
-  color: var(--text-muted);
-  margin: 0 0 1rem;
+.perfil-actions {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
 }
 
 @media (max-width: 900px) {

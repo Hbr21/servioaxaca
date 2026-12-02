@@ -9,20 +9,24 @@ const nombre = ref('')
 const email = ref('')
 const password = ref('')
 const rol = ref('cliente')
+const cargando = ref(false)
 const error = ref('')
 
 async function enviar() {
   error.value = ''
+  cargando.value = true
   try {
     await auth.registrar({
-      nombre: nombre.value,
-      email: email.value,
+      nombre: nombre.value.trim(),
+      email: email.value.trim(),
       password: password.value,
       rol: rol.value,
     })
     router.push('/login')
   } catch (e) {
     error.value = e.response?.data?.error || 'No se pudo registrar'
+  } finally {
+    cargando.value = false
   }
 }
 </script>
@@ -67,7 +71,9 @@ async function enviar() {
 
         <p v-if="error" class="alert alert-error">{{ error }}</p>
 
-        <button type="submit" class="submit-btn">Registrarme</button>
+        <button type="submit" class="submit-btn" :disabled="cargando">
+          {{ cargando ? 'Creando cuenta...' : 'Registrarme' }}
+        </button>
       </form>
 
       <p class="auth-foot">
@@ -79,7 +85,7 @@ async function enviar() {
 
 <style scoped>
 .auth-wrap {
-  min-height: calc(100vh - 160px);
+  min-height: calc(100vh - 180px);
   display: grid;
   place-items: center;
   padding: 1rem 0;

@@ -1,10 +1,21 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { apiSolicitudes } from '../api'
 import EstadoBadge from './EstadoBadge.vue'
 
 const solicitudes = ref([])
+const cargando = ref(true)
 const error = ref('')
+const busqueda = ref('')
+const filtroEstado = ref('todas')
+
+const estados = [
+  { id: 'todas', label: 'Todas' },
+  { id: 'pendiente', label: 'Pendientes' },
+  { id: 'aceptada', label: 'Aceptadas' },
+  { id: 'completada', label: 'Completadas' },
+  { id: 'rechazada', label: 'Rechazadas' },
+]
 
 onMounted(async () => {
   try {
@@ -12,7 +23,22 @@ onMounted(async () => {
     solicitudes.value = data
   } catch (e) {
     error.value = e.response?.data?.error || 'No se pudieron cargar tus solicitudes'
+  } finally {
+    cargando.value = false
   }
+})
+
+const filtradas = computed(() => {
+  const txt = busqueda.value.trim().toLowerCase()
+  return solicitudes.value.filter((s) => {
+    if (filtroEstado.value !== 'todas' && s.estado !== filtroEstado.value) return false
+    if (!txt) return true
+    return (
+      s.profesional_nombre?.toLowerCase().includes(txt) ||
+      s.oficio?.toLowerCase().includes(txt) ||
+      s.mensaje?.toLowerCase().includes(txt)
+    )
+  })
 })
 
 const fecha = (f) => new Date(f).toLocaleDateString('es-MX')
@@ -26,13 +52,42 @@ const fecha = (f) => new Date(f).toLocaleDateString('es-MX')
     </div>
   </div>
 
+  <div v-if="solicitudes.length" class="filtros">
+    <input
+      v-model="busqueda"
+      class="search-input"
+      placeholder="Buscar por profesional, oficio o mensaje..."
+    />
+    <div class="chips" style="margin-bottom: 0">
+      <button
+        v-for="e in estados"
+        :key="e.id"
+        type="button"
+        class="chip"
+        :class="{ active: filtroEstado === e.id }"
+        @click="filtroEstado = e.id"
+      >
+        {{ e.label }}
+      </button>
+    </div>
+  </div>
+
   <p v-if="error" class="alert alert-error">{{ error }}</p>
-  <div v-if="!solicitudes.length && !error" class="empty-state">
+
+  <div v-if="cargando" class="skeleton-grid">
+    <div v-for="n in 4" :key="n" class="skeleton-card"></div>
+  </div>
+
+  <div v-else-if="!solicitudes.length && !error" class="empty-state">
     Todavía no has solicitado ningún servicio.
   </div>
 
-  <div class="lista">
-    <article v-for="s in solicitudes" :key="s.id" class="card item">
+  <div v-else-if="!filtradas.length" class="empty-state">
+    No hay solicitudes que coincidan con ese filtro.
+  </div>
+
+  <div v-else class="lista">
+    <article v-for="s in filtradas" :key="s.id" class="card item">
       <div class="fila">
         <div>
           <h4>{{ s.profesional_nombre }}</h4>
@@ -46,6 +101,17 @@ const fecha = (f) => new Date(f).toLocaleDateString('es-MX')
 </template>
 
 <style scoped>
+.filtros {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.search-input {
+  max-width: 420px;
+}
+
 .lista {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));

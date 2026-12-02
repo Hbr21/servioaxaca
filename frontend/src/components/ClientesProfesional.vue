@@ -1,8 +1,10 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { apiSolicitudes } from '../api'
 
 const clientes = ref([])
+const cargando = ref(true)
+const busqueda = ref('')
 const error = ref('')
 
 onMounted(async () => {
@@ -11,7 +13,15 @@ onMounted(async () => {
     clientes.value = data
   } catch (e) {
     error.value = e.response?.data?.error || 'No se pudieron cargar tus clientes'
+  } finally {
+    cargando.value = false
   }
+})
+
+const filtrados = computed(() => {
+  const txt = busqueda.value.trim().toLowerCase()
+  if (!txt) return clientes.value
+  return clientes.value.filter((c) => c.cliente_nombre?.toLowerCase().includes(txt))
 })
 
 const fecha = (f) => new Date(f).toLocaleDateString('es-MX')
@@ -25,13 +35,26 @@ const fecha = (f) => new Date(f).toLocaleDateString('es-MX')
     </div>
   </div>
 
+  <div v-if="clientes.length" class="search-bar">
+    <input v-model="busqueda" placeholder="Buscar cliente por nombre..." />
+  </div>
+
   <p v-if="error" class="alert alert-error">{{ error }}</p>
-  <div v-if="!clientes.length && !error" class="empty-state">
+
+  <div v-if="cargando" class="skeleton-grid">
+    <div v-for="n in 4" :key="n" class="skeleton-card"></div>
+  </div>
+
+  <div v-else-if="!clientes.length && !error" class="empty-state">
     Aquí aparecerán los clientes cuyas solicitudes aceptes.
   </div>
 
-  <div class="lista">
-    <article v-for="c in clientes" :key="c.cliente_id" class="card item">
+  <div v-else-if="!filtrados.length" class="empty-state">
+    No se encontraron clientes con "{{ busqueda }}".
+  </div>
+
+  <div v-else class="lista">
+    <article v-for="c in filtrados" :key="c.cliente_id" class="card item">
       <div class="cliente-top">
         <div class="avatar">{{ (c.cliente_nombre || 'C')[0].toUpperCase() }}</div>
         <div>
@@ -47,6 +70,11 @@ const fecha = (f) => new Date(f).toLocaleDateString('es-MX')
 </template>
 
 <style scoped>
+.search-bar {
+  max-width: 360px;
+  margin-bottom: 1.15rem;
+}
+
 .lista {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));

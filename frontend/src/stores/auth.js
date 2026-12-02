@@ -10,15 +10,29 @@ export const useAuthStore = defineStore('auth', {
     logueado: (state) => !!state.token,
   },
   actions: {
+    guardarSesion(token, usuario) {
+      this.token = token
+      this.usuario = usuario
+      localStorage.setItem('token', token)
+      localStorage.setItem('usuario', JSON.stringify(usuario))
+    },
     async login(email, password) {
       const { data } = await apiAuth.post('/login', { email, password })
-      this.token = data.token
-      this.usuario = data.usuario
-      localStorage.setItem('token', data.token)
-      localStorage.setItem('usuario', JSON.stringify(data.usuario))
+      this.guardarSesion(data.token, data.usuario)
     },
     async registrar(datos) {
       await apiAuth.post('/register', datos)
+    },
+    async cargarPerfil() {
+      if (!this.token) return
+      const { data } = await apiAuth.get('/me')
+      this.usuario = data
+      localStorage.setItem('usuario', JSON.stringify(data))
+    },
+    async actualizarPerfil(datos) {
+      const { data } = await apiAuth.put('/me', datos)
+      this.guardarSesion(data.token, data.usuario)
+      return data.usuario
     },
     logout() {
       this.token = ''

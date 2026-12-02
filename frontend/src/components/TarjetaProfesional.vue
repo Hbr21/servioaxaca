@@ -11,6 +11,8 @@ const iniciales = computed(() =>
     .map((p) => p[0].toUpperCase())
     .join('')
 )
+
+const telefonoLimpio = computed(() => (props.profesional?.telefono || '').replace(/\D/g, ''))
 </script>
 
 <template>
@@ -27,7 +29,23 @@ const iniciales = computed(() =>
     </div>
 
     <p v-if="profesional.descripcion" class="desc">{{ profesional.descripcion }}</p>
-    <p v-if="profesional.telefono" class="tel">📞 {{ profesional.telefono }}</p>
+
+    <div v-if="profesional.telefono" class="contact-row">
+      <a v-if="telefonoLimpio" :href="`tel:${telefonoLimpio}`" class="contact-link">
+        📞 {{ profesional.telefono }}
+      </a>
+      <span v-else class="contact-text">📞 {{ profesional.telefono }}</span>
+
+      <a
+        v-if="telefonoLimpio.length >= 10"
+        :href="`https://wa.me/${telefonoLimpio.length === 10 ? '52' + telefonoLimpio : telefonoLimpio}`"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="wa-link"
+      >
+        WhatsApp
+      </a>
+    </div>
 
     <div v-if="$slots.default" class="tarjeta-footer">
       <slot />
@@ -39,7 +57,7 @@ const iniciales = computed(() =>
 .tarjeta {
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.7rem;
   height: 100%;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
@@ -56,8 +74,8 @@ const iniciales = computed(() =>
 }
 
 .avatar {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   background: var(--primary-soft);
   color: var(--primary);
@@ -108,14 +126,36 @@ const iniciales = computed(() =>
   margin: 0;
   color: var(--text-muted);
   font-size: 0.9rem;
-  line-height: 1.45;
+  line-height: 1.48;
 }
 
-.tel {
-  margin: 0;
-  font-size: 0.88rem;
-  font-weight: 500;
+.contact-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.87rem;
+}
+
+.contact-link,
+.contact-text {
   color: var(--text);
+  font-weight: 500;
+}
+
+.wa-link {
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: #dcfce7;
+  color: #15803d;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+}
+
+.wa-link:hover {
+  background: #bbf7d0;
+  text-decoration: none;
 }
 
 .tarjeta-footer {
@@ -123,7 +163,8 @@ const iniciales = computed(() =>
   padding-top: 0.35rem;
 }
 
-.tarjeta-footer :deep(button) {
+.tarjeta-footer :deep(button),
+.tarjeta-footer :deep(a.btn-link) {
   width: 100%;
 }
 </style>

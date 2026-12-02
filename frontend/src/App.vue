@@ -51,6 +51,20 @@ function salir() {
   <main class="main-shell" :class="{ 'is-dashboard': route.path === '/dashboard' }">
     <router-view />
   </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span><strong>ServiOaxaca</strong> · Conectando oficios y clientes en Oaxaca</span>
+      <div class="footer-links">
+        <router-link to="/">Explorar</router-link>
+        <router-link v-if="auth.logueado" to="/dashboard">Mi Dashboard</router-link>
+        <template v-else>
+          <router-link to="/login">Iniciar sesión</router-link>
+          <router-link to="/registro">Registrarme</router-link>
+        </template>
+      </div>
+    </div>
+  </footer>
 </template>
 
 <style scoped>
@@ -58,7 +72,7 @@ function salir() {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
 }
@@ -158,6 +172,30 @@ function salir() {
 .main-shell.is-dashboard {
   max-width: 1360px;
   padding: 1.25rem;
+}
+
+.site-footer {
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.footer-inner {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 1rem 1.25rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.footer-links {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
 }
 
 @media (max-width: 640px) {
