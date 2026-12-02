@@ -77,7 +77,11 @@ app.post('/login', ah(async (req, res) => {
   const valido = usuario && (await bcrypt.compare(password, usuario.password_hash));
   if (!valido) return res.status(401).json({ error: 'Credenciales inválidas' });
 
-  const token = jwt.sign({ id: usuario.id, rol: usuario.rol }, process.env.JWT_SECRET, { expiresIn: '2h' });
+  const token = jwt.sign(
+    { id: usuario.id, rol: usuario.rol, nombre: usuario.nombre },
+    process.env.JWT_SECRET,
+    { expiresIn: '2h' }
+  );
   res.json({
     token,
     usuario: { id: usuario.id, nombre: usuario.nombre, email: usuario.email, rol: usuario.rol },

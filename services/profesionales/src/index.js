@@ -86,13 +86,24 @@ app.get('/profesionales', ah(async (req, res) => {
 
   if (oficio) { valores.push(oficio); filtros.push(`o.nombre ILIKE $${valores.length}`); }
   if (zona) { valores.push(`%${zona}%`); filtros.push(`p.zona ILIKE $${valores.length}`); }
-  if (q) {
+    if (q) {
     valores.push(`%${q}%`);
-    filtros.push(`(p.nombre ILIKE $${valores.length} OR p.descripcion ILIKE $${valores.length})`);
+    filtros.push(
+      `(p.nombre ILIKE $${valores.length} OR p.descripcion ILIKE $${valores.length}
+        OR o.nombre ILIKE $${valores.length} OR p.zona ILIKE $${valores.length})`
+    );
   }
 
   const where = filtros.length ? `WHERE ${filtros.join(' AND ')}` : '';
   const { rows } = await pool.query(`${SELECT_BASE} ${where} ORDER BY p.id`, valores);
+  res.json(rows);
+}));
+
+app.get('/profesionales/mios', verificarToken, ah(async (req, res) => {
+  const { rows } = await pool.query(
+    `${SELECT_BASE} WHERE p.usuario_id = $1 ORDER BY p.id`,
+    [req.usuario.id]
+  );
   res.json(rows);
 }));
 

@@ -55,6 +55,19 @@ module.exports = {
     },
   },
   paths: {
+
+
+        '/profesionales/mios': {
+      get: {
+        summary: 'Lista las publicaciones del usuario autenticado',
+        tags: ['Profesionales'],
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: { description: 'Publicaciones del usuario' },
+          401: { description: 'Token faltante o inválido' },
+        },
+      },
+    },
     '/oficios': {
       get: {
         summary: 'Lista los oficios disponibles',
