@@ -50,6 +50,9 @@ module.exports = {
   servers: [{ url: '/' }],
   components: {
     schemas: { Profesional: profesional, ProfesionalInput: profesionalInput },
+        securitySchemes: {
+      bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+    },
   },
   paths: {
     '/oficios': {
@@ -82,10 +85,13 @@ module.exports = {
       post: {
         summary: 'Publica un nuevo profesional',
         tags: ['Profesionales'],
+        security: [{ bearerAuth: [] }],
         requestBody: cuerpo,
         responses: {
           201: respuestaProfesional('Profesional creado'),
           400: { description: 'Faltan datos obligatorios' },
+          401: { description: 'Token faltante o inválido' },
+          403: { description: 'No tienes permiso' }
         },
       },
     },
@@ -102,21 +108,27 @@ module.exports = {
       put: {
         summary: 'Actualiza un profesional',
         tags: ['Profesionales'],
+        security: [{ bearerAuth: [] }],
         parameters: [idParam],
         requestBody: cuerpo,
         responses: {
           200: respuestaProfesional('Profesional actualizado'),
           400: { description: 'Faltan datos obligatorios' },
           404: { description: 'No existe' },
+          401: { description: 'Token faltante o inválido' },
+          403: { description: 'No tienes permiso' }
         },
       },
       delete: {
         summary: 'Elimina un profesional',
         tags: ['Profesionales'],
+        security: [{ bearerAuth: [] }],
         parameters: [idParam],
         responses: {
           204: { description: 'Eliminado' },
           404: { description: 'No existe' },
+          401: { description: 'Token faltante o inválido' },
+          403: { description: 'No tienes permiso' }
         },
       },
     },

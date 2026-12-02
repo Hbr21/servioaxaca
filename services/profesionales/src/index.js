@@ -1,4 +1,5 @@
 require('dotenv').config();
+const jwt = require('jsonwebtoken');
 const swaggerUi = require('swagger-ui-express');
 const swaggerSpec = require('./swagger');
 const express = require('express');
@@ -26,12 +27,33 @@ app.get('/db-test', async (req, res) => {
 });
 
 const SELECT_BASE = `
-  SELECT p.id, p.nombre, o.nombre AS oficio, p.zona, p.telefono, p.descripcion
+  SELECT p.id, p.nombre, o.nombre AS oficio, p.zona, p.telefono, p.descripcion, p.usuario_id
   FROM profesionales.profesionales p
   JOIN profesionales.oficios o ON o.id = p.oficio_id`;
 
 // Atrapa errores de funciones async para que no tumben el servidor
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+// Exige un token válido: Authorization: Bearer <token>
+function verificarToken(req, res, next) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  if (!token) return res.status(401).json({ error: 'Token requerido' });
+  try {
+    req.usuario = jwt.verify(token, process.env.JWT_SECRET);
+    next();
+  } catch {
+    res.status(401).json({ error: 'Token inválido o expirado' });
+  }
+}
+
+// Solo usuarios con rol "profesional" pueden publicar
+function soloProfesional(req, res, next) {
+  if (req.usuario.rol !== 'profesional') {
+    return res.status(403).json({ error: 'Solo los profesionales pueden publicar' });
+  }
+  next();
+}
 
 // Busca el oficio por nombre y lo crea si no existe
 async function idOficio(nombre) {
@@ -80,41 +102,56 @@ app.get('/profesionales/:id', ah(async (req, res) => {
   res.json(rows[0]);
 }));
 
-app.post('/profesionales', ah(async (req, res) => {
+app.post('/profesionales', verificarToken, soloProfesional, ah(async (req, res) => {
   const { nombre, oficio, zona, telefono, descripcion } = req.body || {};
   if (!nombre || !oficio || !zona) {
     return res.status(400).json({ error: 'nombre, oficio y zona son obligatorios' });
   }
   const oficioId = await idOficio(oficio);
   const { rows } = await pool.query(
-    `INSERT INTO profesionales.profesionales (nombre, oficio_id, zona, telefono, descripcion)
-     VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-    [nombre, oficioId, zona, telefono || null, descripcion || null]
+    `INSERT INTO profesionales.profesionales (nombre, oficio_id, zona, telefono, descripcion, usuario_id)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+    [nombre, oficioId, zona, telefono || null, descripcion || null, req.usuario.id]
   );
   const creado = await pool.query(`${SELECT_BASE} WHERE p.id = $1`, [rows[0].id]);
   res.status(201).json(creado.rows[0]);
 }));
 
-app.put('/profesionales/:id', ah(async (req, res) => {
+app.put('/profesionales/:id', verificarToken, ah(async (req, res) => {
+  const existente = await pool.query(
+    'SELECT usuario_id FROM profesionales.profesionales WHERE id = $1',
+    [req.params.id]
+  );
+  if (!existente.rows.length) return res.status(404).json({ error: 'Profesional no encontrado' });
+  if (existente.rows[0].usuario_id !== req.usuario.id) {
+    return res.status(403).json({ error: 'Solo puedes modificar tus propias publicaciones' });
+  }
+
   const { nombre, oficio, zona, telefono, descripcion } = req.body || {};
   if (!nombre || !oficio || !zona) {
     return res.status(400).json({ error: 'nombre, oficio y zona son obligatorios' });
   }
   const oficioId = await idOficio(oficio);
-  const r = await pool.query(
+  await pool.query(
     `UPDATE profesionales.profesionales
      SET nombre = $1, oficio_id = $2, zona = $3, telefono = $4, descripcion = $5
      WHERE id = $6`,
     [nombre, oficioId, zona, telefono || null, descripcion || null, req.params.id]
   );
-  if (!r.rowCount) return res.status(404).json({ error: 'Profesional no encontrado' });
   const { rows } = await pool.query(`${SELECT_BASE} WHERE p.id = $1`, [req.params.id]);
   res.json(rows[0]);
 }));
 
-app.delete('/profesionales/:id', ah(async (req, res) => {
-  const r = await pool.query('DELETE FROM profesionales.profesionales WHERE id = $1', [req.params.id]);
-  if (!r.rowCount) return res.status(404).json({ error: 'Profesional no encontrado' });
+app.delete('/profesionales/:id', verificarToken, ah(async (req, res) => {
+  const existente = await pool.query(
+    'SELECT usuario_id FROM profesionales.profesionales WHERE id = $1',
+    [req.params.id]
+  );
+  if (!existente.rows.length) return res.status(404).json({ error: 'Profesional no encontrado' });
+  if (existente.rows[0].usuario_id !== req.usuario.id) {
+    return res.status(403).json({ error: 'Solo puedes eliminar tus propias publicaciones' });
+  }
+  await pool.query('DELETE FROM profesionales.profesionales WHERE id = $1', [req.params.id]);
   res.status(204).end();
 }));
 

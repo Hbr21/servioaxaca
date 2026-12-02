@@ -20,6 +20,10 @@ async function iniciarBD() {
       creado_en TIMESTAMP DEFAULT NOW()
     )`);
 
+  await pool.query(
+    'ALTER TABLE profesionales.profesionales ADD COLUMN IF NOT EXISTS usuario_id INTEGER'
+  );
+
   for (const nombre of ['Plomería', 'Electricidad', 'Carpintería', 'Pintura']) {
     await pool.query(
       'INSERT INTO profesionales.oficios (nombre) VALUES ($1) ON CONFLICT (nombre) DO NOTHING',
