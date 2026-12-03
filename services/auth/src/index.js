@@ -3,6 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const nodemailer = require('nodemailer');
 const swaggerUi = require('swagger-ui-express');
 const pool = require('./db');
 const iniciarBD = require('./init');
@@ -229,6 +230,180 @@ app.get('/usuarios/:id', ah(async (req, res) => {
   );
   if (!rows.length) return res.status(404).json({ error: 'Usuario no encontrado' });
   res.json(normalizarUsuario(rows[0]));
+}));
+
+async function enviarCodigoPorCorreo(destino, nombre, codigo) {
+  const asunto = 'Código de recuperación - ServiOaxaca';
+  const html = `
+    <div style="font-family:sans-serif;max-width:480px;margin:auto">
+      <h2>Recuperación de contraseña</h2>
+      <p>Hola <strong>${nombre}</strong>,</p>
+      <p>Tu código de verificación de 5 dígitos es:</p>
+      <div style="font-size:28px;font-weight:700;letter-spacing:6px;padding:12px 18px;background:#f0fdfa;color:#0f766e;border-radius:8px;display:inline-block">
+        ${codigo}
+      </div>
+      <p style="color:#64748b;font-size:13px">Este código expira en 15 minutos.</p>
+    </div>`;
+
+  if (process.env.RESEND_API_KEY) {
+    const resp = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: process.env.EMAIL_FROM || 'ServiOaxaca <onboarding@resend.dev>',
+        to: [destino],
+        subject: asunto,
+        html,
+      }),
+    });
+    if (!resp.ok) {
+      const txt = await resp.text();
+      throw new Error(`Resend error: ${txt}`);
+    }
+    return { enviadoPorCorreo: true };
+  }
+
+  if (process.env.SMTP_USER && process.env.SMTP_PASS) {
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST || 'smtp.gmail.com',
+      port: Number(process.env.SMTP_PORT || 587),
+      secure: process.env.SMTP_SECURE === 'true',
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS,
+      },
+    });
+    await transporter.sendMail({
+      from: process.env.EMAIL_FROM || `"ServiOaxaca" <${process.env.SMTP_USER}>`,
+      to: destino,
+      subject: asunto,
+      text: `Hola ${nombre}, tu código de 5 dígitos para recuperar tu contraseña es: ${codigo} (expira en 15 minutos).`,
+      html,
+    });
+    return { enviadoPorCorreo: true };
+  }
+
+  console.log(`[Recuperación ServiOaxaca] Código para ${destino}: ${codigo}`);
+  return { enviadoPorCorreo: false };
+}
+
+app.post('/forgot-password', ah(async (req, res) => {
+  const { email } = req.body || {};
+  if (!email || !/^\S+@\S+\.\S+$/.test(email.trim())) {
+    return res.status(400).json({ error: 'Ingresa un correo válido' });
+  }
+  const emailNorm = email.trim().toLowerCase();
+  const { rows } = await pool.query(
+    'SELECT id, nombre, email FROM auth.usuarios WHERE email = $1',
+    [emailNorm]
+  );
+  if (!rows.length) {
+    return res.status(404).json({ error: 'No existe ninguna cuenta con ese correo' });
+  }
+
+  const usuario = rows[0];
+  const codigo = String(Math.floor(10000 + Math.random() * 90000));
+
+  await pool.query(
+    'UPDATE auth.codigos_recuperacion SET usado = TRUE WHERE usuario_id = $1 AND usado = FALSE',
+    [usuario.id]
+  );
+  await pool.query(
+    `INSERT INTO auth.codigos_recuperacion (usuario_id, codigo, expira_en)
+     VALUES ($1, $2, NOW() + INTERVAL '15 minutes')`,
+    [usuario.id, codigo]
+  );
+
+  let envio;
+  try {
+    envio = await enviarCodigoPorCorreo(usuario.email, usuario.nombre, codigo);
+  } catch (err) {
+    console.error('Error enviando correo de recuperación:', err.message);
+    return res.status(502).json({ error: 'No se pudo enviar el correo con el código' });
+  }
+
+  const respuesta = {
+    ok: true,
+    enviadoPorCorreo: envio.enviadoPorCorreo,
+    mensaje: envio.enviadoPorCorreo
+      ? 'Enviamos un código de 5 dígitos a tu correo.'
+      : 'Código de 5 dígitos generado (modo prueba sin servidor de correo configurado).',
+  };
+  if (!envio.enviadoPorCorreo) {
+    respuesta.codigoDemo = codigo;
+  }
+  res.json(respuesta);
+}));
+
+app.post('/verify-reset-code', ah(async (req, res) => {
+  const { email, codigo } = req.body || {};
+  const emailNorm = String(email || '').trim().toLowerCase();
+  const cod = String(codigo || '').trim();
+  if (!emailNorm || !/^\d{5}$/.test(cod)) {
+    return res.status(400).json({ error: 'Ingresa el correo y un código válido de 5 dígitos' });
+  }
+
+  const { rows } = await pool.query(
+    `SELECT c.id
+     FROM auth.codigos_recuperacion c
+     JOIN auth.usuarios u ON u.id = c.usuario_id
+     WHERE u.email = $1
+       AND c.codigo = $2
+       AND c.usado = FALSE
+       AND c.expira_en > NOW()
+     ORDER BY c.id DESC
+     LIMIT 1`,
+    [emailNorm, cod]
+  );
+
+  if (!rows.length) {
+    return res.status(400).json({ error: 'Código incorrecto o expirado' });
+  }
+  res.json({ ok: true });
+}));
+
+app.post('/reset-password', ah(async (req, res) => {
+  const { email, codigo, password } = req.body || {};
+  const emailNorm = String(email || '').trim().toLowerCase();
+  const cod = String(codigo || '').trim();
+
+  if (!emailNorm || !/^\d{5}$/.test(cod)) {
+    return res.status(400).json({ error: 'Código de 5 dígitos inválido' });
+  }
+  if (!password || password.length < 6) {
+    return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
+  }
+
+  const { rows } = await pool.query(
+    `SELECT c.id AS codigo_id, u.id AS usuario_id
+     FROM auth.codigos_recuperacion c
+     JOIN auth.usuarios u ON u.id = c.usuario_id
+     WHERE u.email = $1
+       AND c.codigo = $2
+       AND c.usado = FALSE
+       AND c.expira_en > NOW()
+     ORDER BY c.id DESC
+     LIMIT 1`,
+    [emailNorm, cod]
+  );
+
+  if (!rows.length) {
+    return res.status(400).json({ error: 'Código incorrecto o expirado' });
+  }
+
+  const hash = await bcrypt.hash(password, 10);
+  await pool.query('UPDATE auth.usuarios SET password_hash = $1 WHERE id = $2', [
+    hash,
+    rows[0].usuario_id,
+  ]);
+  await pool.query('UPDATE auth.codigos_recuperacion SET usado = TRUE WHERE id = $1', [
+    rows[0].codigo_id,
+  ]);
+
+  res.json({ ok: true, mensaje: 'Contraseña actualizada correctamente' });
 }));
 
 app.use((err, req, res, next) => {

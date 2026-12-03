@@ -734,17 +734,16 @@ function salir() {
 
   .side-nav {
     flex-direction: row;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 0.2rem;
-    -webkit-overflow-scrolling: touch;
+    flex-wrap: wrap;
+    padding-bottom: 0;
   }
 
   .side-btn {
     width: auto;
-    flex: 0 0 auto;
+    flex: 1 1 auto;
+    justify-content: center;
     white-space: nowrap;
-    padding: 0.5rem 0.8rem;
+    padding: 0.5rem 0.75rem;
   }
 }
 </style>

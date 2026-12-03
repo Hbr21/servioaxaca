@@ -96,6 +96,9 @@ async function enviarSolicitud() {
   try {
     await apiSolicitudes.post('/solicitudes', {
       publicacion_id: solicitando.value.id,
+      profesional_usuario_id: solicitando.value.usuario_id,
+      profesional_nombre: solicitando.value.nombre,
+      oficio: solicitando.value.oficio,
       mensaje: textoSolicitud.value,
     })
     mensaje.value = `Solicitud enviada a ${nombre}. Puedes verla en tu Dashboard → Mis solicitudes.`

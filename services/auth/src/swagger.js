@@ -119,5 +119,78 @@ module.exports = {
         },
       },
     },
+    '/forgot-password': {
+      post: {
+        summary: 'Envía un código de 5 dígitos al correo para recuperar la contraseña',
+        tags: ['Autenticación'],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['email'],
+                properties: { email: { type: 'string', example: 'pedro@correo.com' } },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Código generado/enviado' },
+          404: { description: 'Correo no registrado' },
+        },
+      },
+    },
+    '/verify-reset-code': {
+      post: {
+        summary: 'Verifica el código de 5 dígitos',
+        tags: ['Autenticación'],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['email', 'codigo'],
+                properties: {
+                  email: { type: 'string', example: 'pedro@correo.com' },
+                  codigo: { type: 'string', example: '48291' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Código válido' },
+          400: { description: 'Código incorrecto o expirado' },
+        },
+      },
+    },
+    '/reset-password': {
+      post: {
+        summary: 'Cambia la contraseña usando el código de 5 dígitos',
+        tags: ['Autenticación'],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['email', 'codigo', 'password'],
+                properties: {
+                  email: { type: 'string', example: 'pedro@correo.com' },
+                  codigo: { type: 'string', example: '48291' },
+                  password: { type: 'string', example: 'nuevaClave123' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Contraseña actualizada' },
+          400: { description: 'Datos o código inválido' },
+        },
+      },
+    },
   },
 };

@@ -3,6 +3,7 @@ import { useAuthStore } from '../stores/auth'
 import Home from '../views/Home.vue'
 import Login from '../views/Login.vue'
 import Registro from '../views/Registro.vue'
+import RecuperarPassword from '../views/RecuperarPassword.vue'
 import Dashboard from '../views/Dashboard.vue'
 import PerfilProfesional from '../views/PerfilProfesional.vue'
 
@@ -12,6 +13,7 @@ const router = createRouter({
     { path: '/', component: Home },
     { path: '/login', component: Login },
     { path: '/registro', component: Registro },
+    { path: '/recuperar', component: RecuperarPassword },
     { path: '/profesional/:id', component: PerfilProfesional },
     { path: '/dashboard', component: Dashboard, meta: { requiereAuth: true } },
   ],

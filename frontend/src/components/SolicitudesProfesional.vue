@@ -21,11 +21,11 @@ const estados = [
 ]
 
 async function cargar() {
-  cargando.value = solicitudes.value.length === 0
+  if (!solicitudes.value.length) cargando.value = true
   error.value = ''
   try {
     const { data } = await apiSolicitudes.get('/solicitudes/recibidas')
-    solicitudes.value = data
+    solicitudes.value = Array.isArray(data) ? data : []
     emit('actualizado')
   } catch (e) {
     error.value = e.response?.data?.error || 'No se pudieron cargar las solicitudes'
@@ -99,9 +99,7 @@ const fecha = (f) => new Date(f).toLocaleDateString('es-MX')
 
     <p v-if="error" class="alert alert-error">{{ error }}</p>
 
-    <div v-if="cargando" class="skeleton-grid">
-      <div v-for="n in 4" :key="n" class="skeleton-card"></div>
-    </div>
+    <p v-if="cargando" class="loading-txt">Cargando solicitudes...</p>
 
     <div v-else-if="!solicitudes.length && !error" class="empty-state">
       Aún no tienes solicitudes recibidas.
@@ -157,6 +155,11 @@ const fecha = (f) => new Date(f).toLocaleDateString('es-MX')
 </template>
 
 <style scoped>
+.loading-txt {
+  color: var(--text-muted);
+  margin: 0.5rem 0;
+}
+
 .filtros {
   display: flex;
   flex-direction: column;

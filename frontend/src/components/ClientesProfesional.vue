@@ -3,18 +3,15 @@ import { ref, computed, onMounted } from 'vue'
 import { apiSolicitudes } from '../api'
 
 const clientes = ref([])
-const cargando = ref(true)
 const busqueda = ref('')
 const error = ref('')
 
 onMounted(async () => {
   try {
     const { data } = await apiSolicitudes.get('/clientes')
-    clientes.value = data
+    clientes.value = Array.isArray(data) ? data : []
   } catch (e) {
     error.value = e.response?.data?.error || 'No se pudieron cargar tus clientes'
-  } finally {
-    cargando.value = false
   }
 })
 
@@ -29,7 +26,7 @@ const fecha = (f) => new Date(f).toLocaleDateString('es-MX')
 
 <template>
   <div class="clientes-wrap">
-    <div class="section-head">
+    <div v-if="clientes.length" class="section-head">
       <div>
         <h2>Mis clientes</h2>
         <p>Personas cuyas solicitudes has aceptado o completado</p>
@@ -42,15 +39,7 @@ const fecha = (f) => new Date(f).toLocaleDateString('es-MX')
 
     <p v-if="error" class="alert alert-error">{{ error }}</p>
 
-    <div v-if="cargando" class="skeleton-grid">
-      <div v-for="n in 4" :key="n" class="skeleton-card"></div>
-    </div>
-
-    <div v-else-if="clientes.length && !filtrados.length" class="empty-state">
-      No se encontraron clientes con "{{ busqueda }}".
-    </div>
-
-    <div v-else-if="filtrados.length" class="lista">
+    <div v-if="filtrados.length" class="lista">
       <article v-for="c in filtrados" :key="c.cliente_id" class="card item">
         <div class="cliente-top">
           <div class="avatar">{{ (c.cliente_nombre || 'C')[0].toUpperCase() }}</div>

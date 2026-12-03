@@ -10,15 +10,21 @@ const recibidas = ref([])
 const clientes = ref([])
 const cargando = ref(true)
 const actualizandoId = ref(null)
+const error = ref('')
 
 async function cargar() {
+  error.value = ''
   const [m, r, c] = await Promise.allSettled([
     apiProfesionales.get('/profesionales/mios'),
     apiSolicitudes.get('/solicitudes/recibidas'),
     apiSolicitudes.get('/clientes'),
   ])
   if (m.status === 'fulfilled') mias.value = m.value.data
-  if (r.status === 'fulfilled') recibidas.value = r.value.data
+  if (r.status === 'fulfilled') {
+    recibidas.value = r.value.data
+  } else {
+    error.value = r.reason?.response?.data?.error || 'No se pudieron cargar las solicitudes'
+  }
   if (c.status === 'fulfilled') clientes.value = c.value.data
   cargando.value = false
 }
@@ -27,14 +33,17 @@ onMounted(cargar)
 
 const pendientes = computed(() => recibidas.value.filter((s) => s.estado === 'pendiente').length)
 const completadas = computed(() => recibidas.value.filter((s) => s.estado === 'completada').length)
-const recientes = computed(() => recibidas.value.slice(0, 3))
+const recientes = computed(() => recibidas.value.slice(0, 5))
 
 async function responder(s, estado) {
+  error.value = ''
   actualizandoId.value = s.id
   try {
     await apiSolicitudes.patch(`/solicitudes/${s.id}/estado`, { estado })
     await cargar()
     emit('actualizado')
+  } catch (e) {
+    error.value = e.response?.data?.error || 'No se pudo actualizar la solicitud'
   } finally {
     actualizandoId.value = null
   }
@@ -77,15 +86,24 @@ const fecha = (f) => new Date(f).toLocaleDateString('es-MX')
       </div>
     </div>
 
-    <div v-if="recientes.length" class="card recientes-panel">
+    <div class="card recientes-panel">
       <div class="recientes-head">
         <h3>Últimas solicitudes recibidas</h3>
-        <button type="button" class="btn-secondary btn-sm" @click="$emit('ir', 'recibidas')">
-          Ver todas ({{ recibidas.length }})
-        </button>
+        <div class="acciones">
+          <button type="button" class="btn-secondary btn-sm" @click="cargar">↻ Actualizar</button>
+          <button type="button" class="btn-secondary btn-sm" @click="$emit('ir', 'recibidas')">
+            Ver todas ({{ recibidas.length }})
+          </button>
+        </div>
       </div>
 
-      <div class="recientes-lista">
+      <p v-if="error" class="alert alert-error">{{ error }}</p>
+      <p v-else-if="cargando" class="muted-txt">Cargando solicitudes...</p>
+      <p v-else-if="!recientes.length" class="muted-txt">
+        Aún no tienes solicitudes recibidas de clientes.
+      </p>
+
+      <div v-else class="recientes-lista">
         <div v-for="s in recientes" :key="s.id" class="reciente-item">
           <div class="reciente-info">
             <div class="reciente-top">
@@ -95,22 +113,33 @@ const fecha = (f) => new Date(f).toLocaleDateString('es-MX')
             <span class="reciente-sub">{{ s.oficio }} · {{ fecha(s.creado_en) }}</span>
             <p v-if="s.mensaje" class="reciente-msg">{{ s.mensaje }}</p>
           </div>
-          <div v-if="s.estado === 'pendiente'" class="reciente-btns">
+          <div class="reciente-btns">
+            <template v-if="s.estado === 'pendiente'">
+              <button
+                type="button"
+                class="btn-success btn-sm"
+                :disabled="actualizandoId === s.id"
+                @click="responder(s, 'aceptada')"
+              >
+                Aceptar
+              </button>
+              <button
+                type="button"
+                class="btn-danger btn-sm"
+                :disabled="actualizandoId === s.id"
+                @click="responder(s, 'rechazada')"
+              >
+                Rechazar
+              </button>
+            </template>
             <button
+              v-else-if="s.estado === 'aceptada'"
               type="button"
-              class="btn-success btn-sm"
+              class="btn-sm"
               :disabled="actualizandoId === s.id"
-              @click="responder(s, 'aceptada')"
+              @click="responder(s, 'completada')"
             >
-              Aceptar
-            </button>
-            <button
-              type="button"
-              class="btn-danger btn-sm"
-              :disabled="actualizandoId === s.id"
-              @click="responder(s, 'rechazada')"
-            >
-              Rechazar
+              Completada
             </button>
           </div>
         </div>
@@ -209,6 +238,12 @@ const fecha = (f) => new Date(f).toLocaleDateString('es-MX')
 .recientes-head h3,
 .quick-panel h3 {
   font-size: 1.05rem;
+}
+
+.muted-txt {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.92rem;
 }
 
 .btn-sm {

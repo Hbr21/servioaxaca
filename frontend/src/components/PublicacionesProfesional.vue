@@ -7,10 +7,10 @@ const auth = useAuthStore()
 
 const publicaciones = ref([])
 const oficios = ref([])
-const editandoId = ref(null)
 const confirmarEliminarId = ref(null)
 const cargando = ref(true)
 const guardando = ref(false)
+const guardandoEdicion = ref(false)
 const busqueda = ref('')
 const error = ref('')
 const mensaje = ref('')
@@ -22,6 +22,8 @@ const form = ref({
   telefono: auth.usuario?.telefono || '',
   descripcion: auth.usuario?.descripcion || '',
 })
+
+const editModal = ref(null)
 
 async function cargar() {
   error.value = ''
@@ -55,7 +57,6 @@ const filtradas = computed(() => {
 })
 
 function limpiarForm() {
-  editandoId.value = null
   form.value = {
     nombre: auth.usuario?.nombre || '',
     oficio: auth.usuario?.oficio || '',
@@ -65,21 +66,7 @@ function limpiarForm() {
   }
 }
 
-function editar(p) {
-  error.value = ''
-  mensaje.value = ''
-  confirmarEliminarId.value = null
-  editandoId.value = p.id
-  form.value = {
-    nombre: p.nombre || '',
-    oficio: p.oficio || '',
-    zona: p.zona || '',
-    telefono: p.telefono || '',
-    descripcion: p.descripcion || '',
-  }
-}
-
-async function guardar() {
+async function crear() {
   error.value = ''
   mensaje.value = ''
   guardando.value = true
@@ -91,13 +78,8 @@ async function guardar() {
     descripcion: form.value.descripcion.trim() || null,
   }
   try {
-    if (editandoId.value) {
-      await apiProfesionales.put(`/profesionales/${editandoId.value}`, payload)
-      mensaje.value = 'Publicación actualizada.'
-    } else {
-      await apiProfesionales.post('/profesionales', payload)
-      mensaje.value = 'Publicación creada.'
-    }
+    await apiProfesionales.post('/profesionales', payload)
+    mensaje.value = 'Publicación creada.'
     limpiarForm()
     await cargar()
   } catch (e) {
@@ -107,12 +89,48 @@ async function guardar() {
   }
 }
 
+function abrirEdicion(p) {
+  error.value = ''
+  mensaje.value = ''
+  confirmarEliminarId.value = null
+  editModal.value = {
+    id: p.id,
+    nombre: p.nombre || '',
+    oficio: p.oficio || '',
+    zona: p.zona || '',
+    telefono: p.telefono || '',
+    descripcion: p.descripcion || '',
+  }
+}
+
+async function guardarEdicion() {
+  if (!editModal.value) return
+  error.value = ''
+  mensaje.value = ''
+  guardandoEdicion.value = true
+  try {
+    await apiProfesionales.put(`/profesionales/${editModal.value.id}`, {
+      nombre: editModal.value.nombre.trim(),
+      oficio: editModal.value.oficio.trim(),
+      zona: editModal.value.zona.trim(),
+      telefono: editModal.value.telefono.trim() || null,
+      descripcion: editModal.value.descripcion.trim() || null,
+    })
+    editModal.value = null
+    mensaje.value = 'Publicación actualizada correctamente.'
+    await cargar()
+  } catch (e) {
+    error.value = e.response?.data?.error || 'No se pudo actualizar la publicación'
+  } finally {
+    guardandoEdicion.value = false
+  }
+}
+
 async function eliminar(id) {
   error.value = ''
   mensaje.value = ''
   try {
     await apiProfesionales.delete(`/profesionales/${id}`)
-    if (editandoId.value === id) limpiarForm()
     confirmarEliminarId.value = null
     mensaje.value = 'Publicación eliminada.'
     await cargar()
@@ -123,120 +141,168 @@ async function eliminar(id) {
 </script>
 
 <template>
-  <div class="section-head">
-    <div>
-      <h2>Mis publicaciones</h2>
-      <p>Crea y administra los servicios que ofreces a tus clientes</p>
+  <div class="pub-wrap">
+    <div class="section-head">
+      <div>
+        <h2>Mis publicaciones</h2>
+        <p>Crea, edita y administra los servicios que ofreces a tus clientes</p>
+      </div>
     </div>
-  </div>
 
-  <p v-if="error" class="alert alert-error">{{ error }}</p>
-  <p v-if="mensaje" class="alert alert-success">{{ mensaje }}</p>
+    <p v-if="error" class="alert alert-error">{{ error }}</p>
+    <p v-if="mensaje" class="alert alert-success">{{ mensaje }}</p>
 
-  <div class="pub-layout">
-    <form class="card formulario" @submit.prevent="guardar">
-      <h3>{{ editandoId ? 'Editar publicación' : 'Nueva publicación' }}</h3>
+    <div class="pub-layout">
+      <form class="card formulario" @submit.prevent="crear">
+        <h3>Nueva publicación</h3>
 
-      <label class="field">
-        <span>Nombre o negocio</span>
-        <input v-model="form.nombre" placeholder="Ej. Carlos Ramírez" required />
-      </label>
+        <label class="field">
+          <span>Nombre o negocio</span>
+          <input v-model="form.nombre" placeholder="Ej. Carlos Ramírez" required />
+        </label>
 
-      <label class="field">
-        <span>Oficio</span>
-        <input
-          v-model="form.oficio"
-          list="oficios-lista"
-          placeholder="Ej. Plomería"
-          required
-        />
-        <datalist id="oficios-lista">
-          <option v-for="o in oficios" :key="o.id" :value="o.nombre" />
-        </datalist>
-      </label>
+        <label class="field">
+          <span>Oficio</span>
+          <input
+            v-model="form.oficio"
+            list="oficios-lista"
+            placeholder="Ej. Plomería"
+            required
+          />
+          <datalist id="oficios-lista">
+            <option v-for="o in oficios" :key="o.id" :value="o.nombre" />
+          </datalist>
+        </label>
 
-      <label class="field">
-        <span>Zona de atención</span>
-        <input v-model="form.zona" placeholder="Ej. Centro, Reforma" required />
-      </label>
+        <label class="field">
+          <span>Zona de atención</span>
+          <input v-model="form.zona" placeholder="Ej. Centro, Reforma" required />
+        </label>
 
-      <label class="field">
-        <span>Teléfono (opcional)</span>
-        <input v-model="form.telefono" placeholder="Ej. 951 000 0000" />
-      </label>
+        <label class="field">
+          <span>Teléfono (opcional)</span>
+          <input v-model="form.telefono" placeholder="Ej. 951 000 0000" />
+        </label>
 
-      <label class="field">
-        <span>Descripción (opcional)</span>
-        <textarea
-          v-model="form.descripcion"
-          rows="3"
-          placeholder="Describe qué trabajos realizas, horarios o experiencia"
-        ></textarea>
-      </label>
+        <label class="field">
+          <span>Descripción (opcional)</span>
+          <textarea
+            v-model="form.descripcion"
+            rows="3"
+            placeholder="Describe qué trabajos realizas, horarios o experiencia"
+          ></textarea>
+        </label>
 
-      <div class="acciones">
-        <button type="submit" :disabled="guardando">
-          {{ guardando ? 'Guardando...' : editandoId ? 'Guardar cambios' : 'Publicar servicio' }}
-        </button>
-        <button v-if="editandoId" type="button" class="btn-secondary" @click="limpiarForm">
-          Cancelar
-        </button>
-      </div>
-    </form>
+        <div class="acciones">
+          <button type="submit" :disabled="guardando">
+            {{ guardando ? 'Publicando...' : 'Publicar servicio' }}
+          </button>
+        </div>
+      </form>
 
-    <div class="lista-panel">
-      <div v-if="publicaciones.length" class="search-bar">
-        <input v-model="busqueda" placeholder="Filtrar mis publicaciones..." />
-      </div>
+      <div class="lista-panel">
+        <div v-if="publicaciones.length" class="search-bar">
+          <input v-model="busqueda" placeholder="Filtrar mis publicaciones..." />
+        </div>
 
-      <div v-if="cargando" class="skeleton-grid">
-        <div v-for="n in 4" :key="n" class="skeleton-card"></div>
-      </div>
+        <p v-if="cargando" class="loading-txt">Cargando publicaciones...</p>
 
-      <div v-else-if="!publicaciones.length && !error" class="empty-state">
-        Aún no tienes publicaciones. Crea tu primer servicio con el formulario.
-      </div>
+        <div v-else-if="!publicaciones.length && !error" class="empty-state">
+          Aún no tienes publicaciones. Crea tu primer servicio con el formulario.
+        </div>
 
-      <div v-else-if="!filtradas.length" class="empty-state">
-        No hay publicaciones que coincidan con "{{ busqueda }}".
-      </div>
+        <div v-else-if="!filtradas.length" class="empty-state">
+          No hay publicaciones que coincidan con "{{ busqueda }}".
+        </div>
 
-      <div v-else class="grid">
-        <article v-for="p in filtradas" :key="p.id" class="card item">
-          <div class="item-head">
-            <h4>{{ p.nombre }}</h4>
-            <span class="pill">{{ p.oficio }}</span>
-          </div>
-          <p class="zona">📍 {{ p.zona }}</p>
-          <p v-if="p.descripcion" class="desc">{{ p.descripcion }}</p>
-          <p v-if="p.telefono" class="tel">📞 {{ p.telefono }}</p>
+        <div v-else class="grid">
+          <article v-for="p in filtradas" :key="p.id" class="card item">
+            <div class="item-head">
+              <h4>{{ p.nombre }}</h4>
+              <span class="pill">{{ p.oficio }}</span>
+            </div>
+            <p class="zona">📍 {{ p.zona }}</p>
+            <p v-if="p.descripcion" class="desc">{{ p.descripcion }}</p>
+            <p v-if="p.telefono" class="tel">📞 {{ p.telefono }}</p>
 
-          <div v-if="confirmarEliminarId === p.id" class="confirm-box">
-            <span>¿Eliminar esta publicación?</span>
-            <div class="acciones">
-              <button type="button" class="btn-danger" @click="eliminar(p.id)">Sí, eliminar</button>
+            <div v-if="confirmarEliminarId === p.id" class="confirm-box">
+              <span>¿Eliminar esta publicación?</span>
+              <div class="acciones">
+                <button type="button" class="btn-danger" @click="eliminar(p.id)">
+                  Sí, eliminar
+                </button>
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  @click="confirmarEliminarId = null"
+                >
+                  No
+                </button>
+              </div>
+            </div>
+
+            <div v-else class="acciones item-actions">
+              <button type="button" class="btn-secondary" @click="abrirEdicion(p)">Editar</button>
               <button
                 type="button"
-                class="btn-secondary"
-                @click="confirmarEliminarId = null"
+                class="btn-danger"
+                @click="confirmarEliminarId = p.id"
               >
-                No
+                Eliminar
               </button>
             </div>
-          </div>
-
-          <div v-else class="acciones item-actions">
-            <button type="button" class="btn-secondary" @click="editar(p)">Editar</button>
-            <button
-              type="button"
-              class="btn-danger"
-              @click="confirmarEliminarId = p.id"
-            >
-              Eliminar
-            </button>
-          </div>
-        </article>
+          </article>
+        </div>
       </div>
+    </div>
+
+    <!-- Modal editar publicación -->
+    <div v-if="editModal" class="modal-backdrop" @click.self="editModal = null">
+      <form class="modal-card" @submit.prevent="guardarEdicion">
+        <div class="modal-head">
+          <h3>Editar publicación</h3>
+          <button type="button" class="modal-close" @click="editModal = null">✕</button>
+        </div>
+
+        <label class="field">
+          <span>Nombre o negocio</span>
+          <input v-model="editModal.nombre" required />
+        </label>
+
+        <label class="field">
+          <span>Oficio</span>
+          <input v-model="editModal.oficio" list="oficios-lista" required />
+        </label>
+
+        <label class="field">
+          <span>Zona de atención</span>
+          <input v-model="editModal.zona" required />
+        </label>
+
+        <label class="field">
+          <span>Teléfono (opcional)</span>
+          <input v-model="editModal.telefono" />
+        </label>
+
+        <label class="field">
+          <span>Descripción (opcional)</span>
+          <textarea v-model="editModal.descripcion" rows="3"></textarea>
+        </label>
+
+        <div class="acciones">
+          <button type="submit" :disabled="guardandoEdicion">
+            {{ guardandoEdicion ? 'Guardando...' : 'Guardar cambios' }}
+          </button>
+          <button
+            type="button"
+            class="btn-secondary"
+            :disabled="guardandoEdicion"
+            @click="editModal = null"
+          >
+            Cancelar
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 </template>
@@ -274,6 +340,11 @@ async function eliminar(id) {
 
 .lista-panel {
   min-width: 0;
+}
+
+.loading-txt {
+  color: var(--text-muted);
+  margin: 0.5rem 0;
 }
 
 .search-bar {

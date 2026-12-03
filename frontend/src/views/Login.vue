@@ -43,6 +43,12 @@ async function enviar() {
           <input v-model="password" type="password" placeholder="••••••••" required />
         </label>
 
+        <div class="forgot-row">
+          <router-link to="/recuperar" class="forgot-link">
+            ¿Se te olvidó tu contraseña?
+          </router-link>
+        </div>
+
         <p v-if="error" class="alert alert-error">{{ error }}</p>
 
         <button type="submit" class="submit-btn" :disabled="cargando">
@@ -97,6 +103,17 @@ async function enviar() {
   font-size: 0.85rem;
   font-weight: 500;
   color: var(--text-muted);
+}
+
+.forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -0.35rem;
+}
+
+.forgot-link {
+  font-size: 0.86rem;
+  font-weight: 500;
 }
 
 .submit-btn {
