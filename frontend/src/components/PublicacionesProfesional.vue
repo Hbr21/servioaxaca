@@ -17,10 +17,10 @@ const mensaje = ref('')
 
 const form = ref({
   nombre: auth.usuario?.nombre || '',
-  oficio: '',
-  zona: '',
-  telefono: '',
-  descripcion: '',
+  oficio: auth.usuario?.oficio || '',
+  zona: auth.usuario?.zona || '',
+  telefono: auth.usuario?.telefono || '',
+  descripcion: auth.usuario?.descripcion || '',
 })
 
 async function cargar() {
@@ -58,10 +58,10 @@ function limpiarForm() {
   editandoId.value = null
   form.value = {
     nombre: auth.usuario?.nombre || '',
-    oficio: '',
-    zona: '',
-    telefono: '',
-    descripcion: '',
+    oficio: auth.usuario?.oficio || '',
+    zona: auth.usuario?.zona || '',
+    telefono: auth.usuario?.telefono || '',
+    descripcion: auth.usuario?.descripcion || '',
   }
 }
 

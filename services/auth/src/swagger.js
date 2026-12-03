@@ -36,6 +36,11 @@ module.exports = {
           nombre: { type: 'string', example: 'Pedro Cruz' },
           email: { type: 'string', example: 'pedro@correo.com' },
           password: { type: 'string', example: 'nuevaClave123' },
+          telefono: { type: 'string', example: '951 000 0000' },
+          oficio: { type: 'string', example: 'Plomería' },
+          zona: { type: 'string', example: 'Centro' },
+          descripcion: { type: 'string', example: 'Servicios de plomería residencial.' },
+          fotos: { type: 'array', items: { type: 'string' } },
         },
       },
     },
@@ -93,6 +98,24 @@ module.exports = {
           400: { description: 'Datos inválidos' },
           401: { description: 'Token faltante o inválido' },
           409: { description: 'El correo ya está en uso' },
+        },
+      },
+    },
+    '/usuarios/{id}': {
+      get: {
+        summary: 'Perfil público de un usuario',
+        tags: ['Autenticación'],
+        parameters: [
+          {
+            in: 'path',
+            name: 'id',
+            required: true,
+            schema: { type: 'integer' },
+          },
+        ],
+        responses: {
+          200: { description: 'Perfil público del usuario' },
+          404: { description: 'Usuario no encontrado' },
         },
       },
     },

@@ -15,14 +15,23 @@ if (!process.env.JWT_SECRET) {
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 
 app.get('/', (req, res) => res.redirect('/api-docs'));
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 app.get('/health', (req, res) => res.json({ status: 'ok', servicio: 'auth' }));
 
+const CAMPOS_USUARIO =
+  'id, nombre, email, rol, telefono, oficio, zona, descripcion, fotos, creado_en';
+const CAMPOS_PUBLICOS =
+  'id, nombre, rol, telefono, oficio, zona, descripcion, fotos, creado_en';
+
 // Atrapa errores de funciones async para que no tumben el servidor
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+app.param('id', (req, res, next, id) =>
+  Number.isInteger(Number(id)) ? next() : res.status(400).json({ error: 'id inválido' })
+);
 
 // Middleware: exige un token válido en el header Authorization: Bearer <token>
 function verificarToken(req, res, next) {
@@ -37,8 +46,15 @@ function verificarToken(req, res, next) {
   }
 }
 
+function normalizarUsuario(u) {
+  return {
+    ...u,
+    fotos: Array.isArray(u.fotos) ? u.fotos : [],
+  };
+}
+
 app.post('/register', ah(async (req, res) => {
-  const { nombre, email, password, rol } = req.body || {};
+  const { nombre, email, password, rol, telefono, oficio } = req.body || {};
   if (!nombre || !email || !password) {
     return res.status(400).json({ error: 'nombre, email y password son obligatorios' });
   }
@@ -56,11 +72,19 @@ app.post('/register', ah(async (req, res) => {
   const hash = await bcrypt.hash(password, 10);
   try {
     const { rows } = await pool.query(
-      `INSERT INTO auth.usuarios (nombre, email, password_hash, rol)
-       VALUES ($1, $2, $3, $4) RETURNING id, nombre, email, rol`,
-      [nombre, email.toLowerCase(), hash, rolFinal]
+      `INSERT INTO auth.usuarios (nombre, email, password_hash, rol, telefono, oficio)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING ${CAMPOS_USUARIO}`,
+      [
+        nombre.trim(),
+        email.trim().toLowerCase(),
+        hash,
+        rolFinal,
+        telefono?.trim() || null,
+        rolFinal === 'profesional' ? oficio?.trim() || null : null,
+      ]
     );
-    res.status(201).json(rows[0]);
+    res.status(201).json(normalizarUsuario(rows[0]));
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'El correo ya está registrado' });
     throw err;
@@ -72,7 +96,9 @@ app.post('/login', ah(async (req, res) => {
   if (!email || !password) {
     return res.status(400).json({ error: 'email y password son obligatorios' });
   }
-  const { rows } = await pool.query('SELECT * FROM auth.usuarios WHERE email = $1', [email.toLowerCase()]);
+  const { rows } = await pool.query('SELECT * FROM auth.usuarios WHERE email = $1', [
+    email.trim().toLowerCase(),
+  ]);
   const usuario = rows[0];
   const valido = usuario && (await bcrypt.compare(password, usuario.password_hash));
   if (!valido) return res.status(401).json({ error: 'Credenciales inválidas' });
@@ -84,21 +110,32 @@ app.post('/login', ah(async (req, res) => {
   );
   res.json({
     token,
-    usuario: { id: usuario.id, nombre: usuario.nombre, email: usuario.email, rol: usuario.rol },
+    usuario: normalizarUsuario({
+      id: usuario.id,
+      nombre: usuario.nombre,
+      email: usuario.email,
+      rol: usuario.rol,
+      telefono: usuario.telefono,
+      oficio: usuario.oficio,
+      zona: usuario.zona,
+      descripcion: usuario.descripcion,
+      fotos: usuario.fotos,
+      creado_en: usuario.creado_en,
+    }),
   });
 }));
 
 app.get('/me', verificarToken, ah(async (req, res) => {
   const { rows } = await pool.query(
-    'SELECT id, nombre, email, rol FROM auth.usuarios WHERE id = $1',
+    `SELECT ${CAMPOS_USUARIO} FROM auth.usuarios WHERE id = $1`,
     [req.usuario.id]
   );
   if (!rows.length) return res.status(404).json({ error: 'Usuario no encontrado' });
-  res.json(rows[0]);
+  res.json(normalizarUsuario(rows[0]));
 }));
 
 app.put('/me', verificarToken, ah(async (req, res) => {
-  const { nombre, email, password } = req.body || {};
+  const { nombre, email, password, telefono, oficio, zona, descripcion, fotos } = req.body || {};
   if (!nombre || !nombre.trim() || !email || !email.trim()) {
     return res.status(400).json({ error: 'nombre y email son obligatorios' });
   }
@@ -110,29 +147,69 @@ app.put('/me', verificarToken, ah(async (req, res) => {
     return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
   }
 
+  let fotosLimpias;
+  if (Array.isArray(fotos)) {
+    fotosLimpias = fotos
+      .filter((f) => typeof f === 'string' && f.trim().length > 0)
+      .slice(0, 6);
+  }
+
   try {
+    const actualRes = await pool.query('SELECT rol, fotos FROM auth.usuarios WHERE id = $1', [
+      req.usuario.id,
+    ]);
+    if (!actualRes.rows.length) return res.status(404).json({ error: 'Usuario no encontrado' });
+
+    const esProfesional = actualRes.rows[0].rol === 'profesional';
+    const fotosFinal =
+      fotosLimpias !== undefined
+        ? JSON.stringify(esProfesional ? fotosLimpias : [])
+        : JSON.stringify(actualRes.rows[0].fotos || []);
+
+    const params = [
+      nombre.trim(),
+      emailNorm,
+      telefono?.trim() || null,
+      esProfesional ? oficio?.trim() || null : null,
+      esProfesional ? zona?.trim() || null : null,
+      esProfesional ? descripcion?.trim() || null : null,
+      fotosFinal,
+    ];
+
     let rows;
     if (password) {
       const hash = await bcrypt.hash(password, 10);
       ({ rows } = await pool.query(
         `UPDATE auth.usuarios
-         SET nombre = $1, email = $2, password_hash = $3
-         WHERE id = $4
-         RETURNING id, nombre, email, rol`,
-        [nombre.trim(), emailNorm, hash, req.usuario.id]
+         SET nombre = $1,
+             email = $2,
+             telefono = $3,
+             oficio = $4,
+             zona = $5,
+             descripcion = $6,
+             fotos = $7::jsonb,
+             password_hash = $8
+         WHERE id = $9
+         RETURNING ${CAMPOS_USUARIO}`,
+        [...params, hash, req.usuario.id]
       ));
     } else {
       ({ rows } = await pool.query(
         `UPDATE auth.usuarios
-         SET nombre = $1, email = $2
-         WHERE id = $3
-         RETURNING id, nombre, email, rol`,
-        [nombre.trim(), emailNorm, req.usuario.id]
+         SET nombre = $1,
+             email = $2,
+             telefono = $3,
+             oficio = $4,
+             zona = $5,
+             descripcion = $6,
+             fotos = $7::jsonb
+         WHERE id = $8
+         RETURNING ${CAMPOS_USUARIO}`,
+        [...params, req.usuario.id]
       ));
     }
 
-    if (!rows.length) return res.status(404).json({ error: 'Usuario no encontrado' });
-    const usuario = rows[0];
+    const usuario = normalizarUsuario(rows[0]);
     const token = jwt.sign(
       { id: usuario.id, rol: usuario.rol, nombre: usuario.nombre },
       process.env.JWT_SECRET,
@@ -143,6 +220,15 @@ app.put('/me', verificarToken, ah(async (req, res) => {
     if (err.code === '23505') return res.status(409).json({ error: 'El correo ya está en uso' });
     throw err;
   }
+}));
+
+app.get('/usuarios/:id', ah(async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT ${CAMPOS_PUBLICOS} FROM auth.usuarios WHERE id = $1`,
+    [req.params.id]
+  );
+  if (!rows.length) return res.status(404).json({ error: 'Usuario no encontrado' });
+  res.json(normalizarUsuario(rows[0]));
 }));
 
 app.use((err, req, res, next) => {

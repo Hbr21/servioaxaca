@@ -27,7 +27,9 @@ app.get('/db-test', async (req, res) => {
 });
 
 const SELECT_BASE = `
-  SELECT p.id, p.nombre, o.nombre AS oficio, p.zona, p.telefono, p.descripcion, p.usuario_id
+  SELECT p.id, p.nombre, o.nombre AS oficio, p.zona, p.telefono, p.descripcion, p.usuario_id,
+         COALESCE((SELECT ROUND(AVG(r.calificacion)::numeric, 1) FROM profesionales.resenas r WHERE r.profesional_usuario_id = p.usuario_id), 0)::float AS promedio_calificacion,
+         COALESCE((SELECT COUNT(*) FROM profesionales.resenas r WHERE r.profesional_usuario_id = p.usuario_id), 0)::int AS total_resenas
   FROM profesionales.profesionales p
   JOIN profesionales.oficios o ON o.id = p.oficio_id`;
 
@@ -164,6 +166,54 @@ app.delete('/profesionales/:id', verificarToken, ah(async (req, res) => {
   }
   await pool.query('DELETE FROM profesionales.profesionales WHERE id = $1', [req.params.id]);
   res.status(204).end();
+}));
+
+app.get('/resenas/:usuarioId', ah(async (req, res) => {
+  const usuarioId = Number(req.params.usuarioId);
+  if (!Number.isInteger(usuarioId) || usuarioId <= 0) {
+    return res.status(400).json({ error: 'usuarioId inválido' });
+  }
+  const { rows } = await pool.query(
+    `SELECT id, profesional_usuario_id, cliente_id, cliente_nombre, calificacion, comentario, creado_en
+     FROM profesionales.resenas
+     WHERE profesional_usuario_id = $1
+     ORDER BY creado_en DESC, id DESC`,
+    [usuarioId]
+  );
+  const total = rows.length;
+  const promedio = total
+    ? Number((rows.reduce((acc, r) => acc + r.calificacion, 0) / total).toFixed(1))
+    : 0;
+  res.json({ promedio, total, resenas: rows });
+}));
+
+app.post('/resenas/:usuarioId', verificarToken, ah(async (req, res) => {
+  const usuarioId = Number(req.params.usuarioId);
+  if (!Number.isInteger(usuarioId) || usuarioId <= 0) {
+    return res.status(400).json({ error: 'usuarioId inválido' });
+  }
+  if (req.usuario.rol !== 'cliente') {
+    return res.status(403).json({ error: 'Solo los clientes pueden dejar reseñas' });
+  }
+  if (Number(req.usuario.id) === usuarioId) {
+    return res.status(400).json({ error: 'No puedes dejarte una reseña a ti mismo' });
+  }
+
+  const { calificacion, comentario } = req.body || {};
+  const nota = Number(calificacion);
+  if (!Number.isInteger(nota) || nota < 1 || nota > 5) {
+    return res.status(400).json({ error: 'La calificación debe ser un número del 1 al 5' });
+  }
+
+  const texto = typeof comentario === 'string' && comentario.trim() ? comentario.trim() : null;
+  const { rows } = await pool.query(
+    `INSERT INTO profesionales.resenas
+       (profesional_usuario_id, cliente_id, cliente_nombre, calificacion, comentario)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING id, profesional_usuario_id, cliente_id, cliente_nombre, calificacion, comentario, creado_en`,
+    [usuarioId, req.usuario.id, req.usuario.nombre || 'Cliente', nota, texto]
+  );
+  res.status(201).json(rows[0]);
 }));
 
 // Manejo de errores: debe ir después de todas las rutas

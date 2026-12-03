@@ -4,6 +4,7 @@ import Home from '../views/Home.vue'
 import Login from '../views/Login.vue'
 import Registro from '../views/Registro.vue'
 import Dashboard from '../views/Dashboard.vue'
+import PerfilProfesional from '../views/PerfilProfesional.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -11,6 +12,7 @@ const router = createRouter({
     { path: '/', component: Home },
     { path: '/login', component: Login },
     { path: '/registro', component: Registro },
+    { path: '/profesional/:id', component: PerfilProfesional },
     { path: '/dashboard', component: Dashboard, meta: { requiereAuth: true } },
   ],
 })

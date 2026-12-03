@@ -28,44 +28,42 @@ const fecha = (f) => new Date(f).toLocaleDateString('es-MX')
 </script>
 
 <template>
-  <div class="section-head">
-    <div>
-      <h2>Mis clientes</h2>
-      <p>Personas cuyas solicitudes has aceptado o completado</p>
-    </div>
-  </div>
-
-  <div v-if="clientes.length" class="search-bar">
-    <input v-model="busqueda" placeholder="Buscar cliente por nombre..." />
-  </div>
-
-  <p v-if="error" class="alert alert-error">{{ error }}</p>
-
-  <div v-if="cargando" class="skeleton-grid">
-    <div v-for="n in 4" :key="n" class="skeleton-card"></div>
-  </div>
-
-  <div v-else-if="!clientes.length && !error" class="empty-state">
-    Aquí aparecerán los clientes cuyas solicitudes aceptes.
-  </div>
-
-  <div v-else-if="!filtrados.length" class="empty-state">
-    No se encontraron clientes con "{{ busqueda }}".
-  </div>
-
-  <div v-else class="lista">
-    <article v-for="c in filtrados" :key="c.cliente_id" class="card item">
-      <div class="cliente-top">
-        <div class="avatar">{{ (c.cliente_nombre || 'C')[0].toUpperCase() }}</div>
-        <div>
-          <h4>{{ c.cliente_nombre }}</h4>
-          <p class="meta">
-            {{ c.trabajos }} {{ c.trabajos === 1 ? 'trabajo' : 'trabajos' }} · última solicitud:
-            {{ fecha(c.ultima_solicitud) }}
-          </p>
-        </div>
+  <div class="clientes-wrap">
+    <div class="section-head">
+      <div>
+        <h2>Mis clientes</h2>
+        <p>Personas cuyas solicitudes has aceptado o completado</p>
       </div>
-    </article>
+    </div>
+
+    <div v-if="clientes.length" class="search-bar">
+      <input v-model="busqueda" placeholder="Buscar cliente por nombre..." />
+    </div>
+
+    <p v-if="error" class="alert alert-error">{{ error }}</p>
+
+    <div v-if="cargando" class="skeleton-grid">
+      <div v-for="n in 4" :key="n" class="skeleton-card"></div>
+    </div>
+
+    <div v-else-if="clientes.length && !filtrados.length" class="empty-state">
+      No se encontraron clientes con "{{ busqueda }}".
+    </div>
+
+    <div v-else-if="filtrados.length" class="lista">
+      <article v-for="c in filtrados" :key="c.cliente_id" class="card item">
+        <div class="cliente-top">
+          <div class="avatar">{{ (c.cliente_nombre || 'C')[0].toUpperCase() }}</div>
+          <div>
+            <h4>{{ c.cliente_nombre }}</h4>
+            <p class="meta">
+              {{ c.trabajos }} {{ c.trabajos === 1 ? 'trabajo' : 'trabajos' }} · última solicitud:
+              {{ fecha(c.ultima_solicitud) }}
+            </p>
+          </div>
+        </div>
+      </article>
+    </div>
   </div>
 </template>
 

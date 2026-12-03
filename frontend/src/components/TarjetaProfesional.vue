@@ -13,20 +13,31 @@ const iniciales = computed(() =>
 )
 
 const telefonoLimpio = computed(() => (props.profesional?.telefono || '').replace(/\D/g, ''))
+
+const perfilRuta = computed(() =>
+  props.profesional?.usuario_id
+    ? `/profesional/${props.profesional.usuario_id}`
+    : `/profesional/pub-${props.profesional.id}`
+)
 </script>
 
 <template>
   <article class="card tarjeta">
-    <div class="tarjeta-top">
+    <router-link :to="perfilRuta" class="tarjeta-top">
       <div class="avatar">{{ iniciales }}</div>
       <div class="tarjeta-head">
-        <h4>{{ profesional.nombre }}</h4>
+        <div class="name-row">
+          <h4>{{ profesional.nombre }}</h4>
+          <span v-if="profesional.total_resenas > 0" class="rating-pill">
+            ★ {{ profesional.promedio_calificacion }} ({{ profesional.total_resenas }})
+          </span>
+        </div>
         <div class="meta-pills">
           <span class="pill-oficio">{{ profesional.oficio }}</span>
           <span class="pill-zona">📍 {{ profesional.zona }}</span>
         </div>
       </div>
-    </div>
+    </router-link>
 
     <p v-if="profesional.descripcion" class="desc">{{ profesional.descripcion }}</p>
 
@@ -45,6 +56,10 @@ const telefonoLimpio = computed(() => (props.profesional?.telefono || '').replac
       >
         WhatsApp
       </a>
+    </div>
+
+    <div class="tarjeta-links">
+      <router-link :to="perfilRuta" class="ver-perfil">Ver perfil, trabajos y reseñas →</router-link>
     </div>
 
     <div v-if="$slots.default" class="tarjeta-footer">
@@ -71,6 +86,16 @@ const telefonoLimpio = computed(() => (props.profesional?.telefono || '').replac
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.tarjeta-top:hover {
+  text-decoration: none;
+}
+
+.tarjeta-top:hover h4 {
+  color: var(--primary);
 }
 
 .avatar {
@@ -87,6 +112,14 @@ const telefonoLimpio = computed(() => (props.profesional?.telefono || '').replac
 
 .tarjeta-head {
   min-width: 0;
+  flex: 1;
+}
+
+.name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
 }
 
 .tarjeta-head h4 {
@@ -94,6 +127,17 @@ const telefonoLimpio = computed(() => (props.profesional?.telefono || '').replac
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: color 0.15s ease;
+}
+
+.rating-pill {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #b45309;
+  background: #fef3c7;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  white-space: nowrap;
 }
 
 .meta-pills {
@@ -156,6 +200,15 @@ const telefonoLimpio = computed(() => (props.profesional?.telefono || '').replac
 .wa-link:hover {
   background: #bbf7d0;
   text-decoration: none;
+}
+
+.tarjeta-links {
+  font-size: 0.84rem;
+  font-weight: 500;
+}
+
+.ver-perfil {
+  color: var(--primary);
 }
 
 .tarjeta-footer {

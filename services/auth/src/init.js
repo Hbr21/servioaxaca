@@ -11,6 +11,14 @@ async function iniciarBD() {
       rol VARCHAR(20) NOT NULL DEFAULT 'cliente',
       creado_en TIMESTAMP DEFAULT NOW()
     )`);
+
+  await pool.query('ALTER TABLE auth.usuarios ADD COLUMN IF NOT EXISTS telefono VARCHAR(30)');
+  await pool.query('ALTER TABLE auth.usuarios ADD COLUMN IF NOT EXISTS oficio VARCHAR(80)');
+  await pool.query('ALTER TABLE auth.usuarios ADD COLUMN IF NOT EXISTS zona VARCHAR(120)');
+  await pool.query('ALTER TABLE auth.usuarios ADD COLUMN IF NOT EXISTS descripcion TEXT');
+  await pool.query(
+    "ALTER TABLE auth.usuarios ADD COLUMN IF NOT EXISTS fotos JSONB NOT NULL DEFAULT '[]'::jsonb"
+  );
 }
 
 module.exports = iniciarBD;

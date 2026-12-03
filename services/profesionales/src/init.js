@@ -24,6 +24,17 @@ async function iniciarBD() {
     'ALTER TABLE profesionales.profesionales ADD COLUMN IF NOT EXISTS usuario_id INTEGER'
   );
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS profesionales.resenas (
+      id SERIAL PRIMARY KEY,
+      profesional_usuario_id INTEGER NOT NULL,
+      cliente_id INTEGER NOT NULL,
+      cliente_nombre VARCHAR(120) NOT NULL,
+      calificacion INTEGER NOT NULL CHECK (calificacion BETWEEN 1 AND 5),
+      comentario TEXT,
+      creado_en TIMESTAMP DEFAULT NOW()
+    )`);
+
   for (const nombre of ['Plomería', 'Electricidad', 'Carpintería', 'Pintura']) {
     await pool.query(
       'INSERT INTO profesionales.oficios (nombre) VALUES ($1) ON CONFLICT (nombre) DO NOTHING',

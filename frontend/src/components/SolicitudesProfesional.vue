@@ -3,6 +3,8 @@ import { ref, computed, onMounted } from 'vue'
 import { apiSolicitudes } from '../api'
 import EstadoBadge from './EstadoBadge.vue'
 
+const emit = defineEmits(['actualizado'])
+
 const solicitudes = ref([])
 const cargando = ref(true)
 const actualizandoId = ref(null)
@@ -19,9 +21,12 @@ const estados = [
 ]
 
 async function cargar() {
+  cargando.value = solicitudes.value.length === 0
+  error.value = ''
   try {
     const { data } = await apiSolicitudes.get('/solicitudes/recibidas')
     solicitudes.value = data
+    emit('actualizado')
   } catch (e) {
     error.value = e.response?.data?.error || 'No se pudieron cargar las solicitudes'
   } finally {
@@ -61,88 +66,93 @@ const fecha = (f) => new Date(f).toLocaleDateString('es-MX')
 </script>
 
 <template>
-  <div class="section-head">
-    <div>
-      <h2>Solicitudes recibidas</h2>
-      <p>Responde a los clientes interesados en tus servicios</p>
-    </div>
-  </div>
-
-  <div v-if="solicitudes.length" class="filtros">
-    <input
-      v-model="busqueda"
-      class="search-input"
-      placeholder="Buscar por cliente, oficio o mensaje..."
-    />
-    <div class="chips" style="margin-bottom: 0">
-      <button
-        v-for="e in estados"
-        :key="e.id"
-        type="button"
-        class="chip"
-        :class="{ active: filtroEstado === e.id }"
-        @click="filtroEstado = e.id"
-      >
-        {{ e.label }}
+  <div class="solicitudes-wrap">
+    <div class="section-head">
+      <div>
+        <h2>Solicitudes recibidas</h2>
+        <p>Responde a los clientes interesados en tus servicios</p>
+      </div>
+      <button type="button" class="btn-secondary" :disabled="cargando" @click="cargar">
+        ↻ Actualizar
       </button>
     </div>
-  </div>
 
-  <p v-if="error" class="alert alert-error">{{ error }}</p>
-
-  <div v-if="cargando" class="skeleton-grid">
-    <div v-for="n in 4" :key="n" class="skeleton-card"></div>
-  </div>
-
-  <div v-else-if="!solicitudes.length && !error" class="empty-state">
-    Aún no tienes solicitudes recibidas.
-  </div>
-
-  <div v-else-if="!filtradas.length" class="empty-state">
-    No hay solicitudes que coincidan con ese filtro.
-  </div>
-
-  <div v-else class="lista">
-    <article v-for="s in filtradas" :key="s.id" class="card item">
-      <div class="fila">
-        <div>
-          <h4>{{ s.cliente_nombre }}</h4>
-          <p class="sub">{{ s.oficio }} · {{ fecha(s.creado_en) }}</p>
-        </div>
-        <EstadoBadge :estado="s.estado" />
-      </div>
-
-      <p v-if="s.mensaje" class="mensaje">{{ s.mensaje }}</p>
-
-      <div v-if="s.estado === 'pendiente' || s.estado === 'aceptada'" class="acciones">
-        <template v-if="s.estado === 'pendiente'">
-          <button
-            type="button"
-            class="btn-success"
-            :disabled="actualizandoId === s.id"
-            @click="cambiar(s, 'aceptada')"
-          >
-            Aceptar
-          </button>
-          <button
-            type="button"
-            class="btn-danger"
-            :disabled="actualizandoId === s.id"
-            @click="cambiar(s, 'rechazada')"
-          >
-            Rechazar
-          </button>
-        </template>
+    <div v-if="solicitudes.length" class="filtros">
+      <input
+        v-model="busqueda"
+        class="search-input"
+        placeholder="Buscar por cliente, oficio o mensaje..."
+      />
+      <div class="chips" style="margin-bottom: 0">
         <button
-          v-else-if="s.estado === 'aceptada'"
+          v-for="e in estados"
+          :key="e.id"
           type="button"
-          :disabled="actualizandoId === s.id"
-          @click="cambiar(s, 'completada')"
+          class="chip"
+          :class="{ active: filtroEstado === e.id }"
+          @click="filtroEstado = e.id"
         >
-          Marcar como completada
+          {{ e.label }}
         </button>
       </div>
-    </article>
+    </div>
+
+    <p v-if="error" class="alert alert-error">{{ error }}</p>
+
+    <div v-if="cargando" class="skeleton-grid">
+      <div v-for="n in 4" :key="n" class="skeleton-card"></div>
+    </div>
+
+    <div v-else-if="!solicitudes.length && !error" class="empty-state">
+      Aún no tienes solicitudes recibidas.
+    </div>
+
+    <div v-else-if="!filtradas.length" class="empty-state">
+      No hay solicitudes que coincidan con ese filtro.
+    </div>
+
+    <div v-else class="lista">
+      <article v-for="s in filtradas" :key="s.id" class="card item">
+        <div class="fila">
+          <div>
+            <h4>{{ s.cliente_nombre }}</h4>
+            <p class="sub">{{ s.oficio }} · {{ fecha(s.creado_en) }}</p>
+          </div>
+          <EstadoBadge :estado="s.estado" />
+        </div>
+
+        <p v-if="s.mensaje" class="mensaje">{{ s.mensaje }}</p>
+
+        <div v-if="s.estado === 'pendiente' || s.estado === 'aceptada'" class="acciones">
+          <template v-if="s.estado === 'pendiente'">
+            <button
+              type="button"
+              class="btn-success"
+              :disabled="actualizandoId === s.id"
+              @click="cambiar(s, 'aceptada')"
+            >
+              Aceptar
+            </button>
+            <button
+              type="button"
+              class="btn-danger"
+              :disabled="actualizandoId === s.id"
+              @click="cambiar(s, 'rechazada')"
+            >
+              Rechazar
+            </button>
+          </template>
+          <button
+            v-else-if="s.estado === 'aceptada'"
+            type="button"
+            :disabled="actualizandoId === s.id"
+            @click="cambiar(s, 'completada')"
+          >
+            Marcar como completada
+          </button>
+        </div>
+      </article>
+    </div>
   </div>
 </template>
 

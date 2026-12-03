@@ -12,7 +12,9 @@ if (!process.env.JWT_SECRET) {
   process.exit(1);
 }
 
-const PROFESIONALES_URL = process.env.PROFESIONALES_URL || 'http://localhost:3001';
+const PROFESIONALES_URL = (process.env.PROFESIONALES_URL || 'http://localhost:3001')
+  .trim()
+  .replace(/\/+$/, '');
 
 const app = express();
 app.use(cors());
@@ -41,32 +43,49 @@ app.param('id', (req, res, next, id) =>
 );
 
 app.post('/solicitudes', verificarToken, ah(async (req, res) => {
-  const { publicacion_id, mensaje } = req.body || {};
+  const { publicacion_id, profesional_usuario_id, profesional_nombre, oficio, mensaje } = req.body || {};
   const pubId = Number(publicacion_id);
-  if (!Number.isInteger(pubId) || pubId <= 0) {
-    return res.status(400).json({ error: 'publicacion_id es obligatorio y debe ser un número válido' });
+
+  let profUsuarioId;
+  let profNombre;
+  let profOficio;
+  let finalPubId = 0;
+
+  if (Number.isInteger(pubId) && pubId > 0) {
+    let resp;
+    try {
+      resp = await fetch(`${PROFESIONALES_URL}/profesionales/${pubId}`);
+    } catch (err) {
+      console.error('Error consultando servicio profesionales:', err.message);
+      return res.status(502).json({ error: 'No se pudo consultar el servicio de profesionales' });
+    }
+
+    if (resp.status === 404) {
+      return res.status(404).json({ error: 'Publicación no encontrada' });
+    }
+    if (!resp.ok) {
+      return res.status(502).json({ error: 'Error al consultar el profesional' });
+    }
+
+    const pub = await resp.json();
+    if (!pub.usuario_id) {
+      return res.status(400).json({ error: 'Esta publicación de ejemplo no tiene un profesional asociado' });
+    }
+    finalPubId = pubId;
+    profUsuarioId = Number(pub.usuario_id);
+    profNombre = pub.nombre;
+    profOficio = pub.oficio;
+  } else {
+    const profId = Number(profesional_usuario_id);
+    if (!Number.isInteger(profId) || profId <= 0 || !profesional_nombre || !oficio) {
+      return res.status(400).json({ error: 'publicacion_id es obligatorio y debe ser un número válido' });
+    }
+    profUsuarioId = profId;
+    profNombre = String(profesional_nombre).trim();
+    profOficio = String(oficio).trim();
   }
 
-  let resp;
-  try {
-    resp = await fetch(`${PROFESIONALES_URL}/profesionales/${pubId}`);
-  } catch (err) {
-    console.error('Error consultando servicio profesionales:', err.message);
-    return res.status(502).json({ error: 'No se pudo consultar el servicio de profesionales' });
-  }
-
-  if (resp.status === 404) {
-    return res.status(404).json({ error: 'Publicación no encontrada' });
-  }
-  if (!resp.ok) {
-    return res.status(502).json({ error: 'Error al consultar el profesional' });
-  }
-
-  const pub = await resp.json();
-  if (!pub.usuario_id) {
-    return res.status(400).json({ error: 'Esta publicación de ejemplo no tiene un profesional asociado' });
-  }
-  if (pub.usuario_id === req.usuario.id) {
+  if (profUsuarioId === Number(req.usuario.id)) {
     return res.status(400).json({ error: 'No puedes solicitar tu propio servicio' });
   }
 
@@ -77,12 +96,12 @@ app.post('/solicitudes', verificarToken, ah(async (req, res) => {
      VALUES ($1, $2, $3, $4, $5, $6, $7)
      RETURNING *`,
     [
-      pubId,
-      req.usuario.id,
+      finalPubId,
+      Number(req.usuario.id),
       req.usuario.nombre || 'Cliente',
-      pub.usuario_id,
-      pub.nombre,
-      pub.oficio,
+      profUsuarioId,
+      profNombre,
+      profOficio,
       texto,
     ]
   );
@@ -95,7 +114,7 @@ app.get('/solicitudes/enviadas', verificarToken, ah(async (req, res) => {
     `SELECT * FROM solicitudes.solicitudes
      WHERE cliente_id = $1
      ORDER BY creado_en DESC, id DESC`,
-    [req.usuario.id]
+    [Number(req.usuario.id)]
   );
   res.json(rows);
 }));
@@ -105,7 +124,7 @@ app.get('/solicitudes/recibidas', verificarToken, ah(async (req, res) => {
     `SELECT * FROM solicitudes.solicitudes
      WHERE profesional_usuario_id = $1
      ORDER BY creado_en DESC, id DESC`,
-    [req.usuario.id]
+    [Number(req.usuario.id)]
   );
   res.json(rows);
 }));

@@ -1,15 +1,9 @@
 <script setup>
-import { useRouter, useRoute } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useAuthStore } from './stores/auth'
 
 const auth = useAuthStore()
-const router = useRouter()
 const route = useRoute()
-
-function salir() {
-  auth.logout()
-  router.push('/')
-}
 </script>
 
 <template>
@@ -32,9 +26,6 @@ function salir() {
           >
             Dashboard
           </router-link>
-          <button type="button" class="btn-secondary nav-logout" @click="salir">
-            Salir ({{ auth.usuario?.nombre?.split(' ')[0] }})
-          </button>
         </template>
         <template v-else>
           <router-link to="/login" class="nav-link" :class="{ active: route.path === '/login' }">
@@ -154,11 +145,6 @@ function salir() {
 .nav-cta:hover {
   background: var(--primary-hover);
   text-decoration: none;
-}
-
-.nav-logout {
-  padding: 0.42rem 0.85rem;
-  font-size: 0.9rem;
 }
 
 .main-shell {

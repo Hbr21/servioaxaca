@@ -1,14 +1,17 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { apiProfesionales, apiSolicitudes } from '../api'
+import EstadoBadge from './EstadoBadge.vue'
 
-defineEmits(['ir'])
+const emit = defineEmits(['ir', 'actualizado'])
 
 const mias = ref([])
 const recibidas = ref([])
 const clientes = ref([])
+const cargando = ref(true)
+const actualizandoId = ref(null)
 
-onMounted(async () => {
+async function cargar() {
   const [m, r, c] = await Promise.allSettled([
     apiProfesionales.get('/profesionales/mios'),
     apiSolicitudes.get('/solicitudes/recibidas'),
@@ -17,66 +20,135 @@ onMounted(async () => {
   if (m.status === 'fulfilled') mias.value = m.value.data
   if (r.status === 'fulfilled') recibidas.value = r.value.data
   if (c.status === 'fulfilled') clientes.value = c.value.data
-})
+  cargando.value = false
+}
+
+onMounted(cargar)
 
 const pendientes = computed(() => recibidas.value.filter((s) => s.estado === 'pendiente').length)
 const completadas = computed(() => recibidas.value.filter((s) => s.estado === 'completada').length)
+const recientes = computed(() => recibidas.value.slice(0, 3))
+
+async function responder(s, estado) {
+  actualizandoId.value = s.id
+  try {
+    await apiSolicitudes.patch(`/solicitudes/${s.id}/estado`, { estado })
+    await cargar()
+    emit('actualizado')
+  } finally {
+    actualizandoId.value = null
+  }
+}
+
+const fecha = (f) => new Date(f).toLocaleDateString('es-MX')
 </script>
 
 <template>
-  <div class="section-head">
-    <div>
-      <h2>Resumen general</h2>
-      <p>Actividad reciente de tus servicios y solicitudes</p>
+  <div class="resumen-wrap">
+    <div class="section-head">
+      <div>
+        <h2>Resumen general</h2>
+        <p>Actividad reciente de tus servicios y solicitudes</p>
+      </div>
+      <div class="acciones">
+        <button type="button" @click="$emit('ir', 'publicaciones')">+ Nueva publicación</button>
+        <button type="button" class="btn-secondary" @click="$emit('ir', 'recibidas')">
+          Ver solicitudes
+        </button>
+      </div>
     </div>
-    <div class="acciones">
-      <button type="button" @click="$emit('ir', 'publicaciones')">+ Nueva publicación</button>
-      <button type="button" class="btn-secondary" @click="$emit('ir', 'recibidas')">
-        Ver solicitudes
-      </button>
-    </div>
-  </div>
 
-  <div class="contadores">
-    <div class="card kpi kpi-teal">
-      <span class="kpi-label">Publicaciones activas</span>
-      <strong class="kpi-value">{{ mias.length }}</strong>
+    <div class="contadores">
+      <div class="card kpi kpi-teal">
+        <span class="kpi-label">Publicaciones activas</span>
+        <strong class="kpi-value">{{ cargando ? '...' : mias.length }}</strong>
+      </div>
+      <div class="card kpi kpi-amber">
+        <span class="kpi-label">Solicitudes pendientes</span>
+        <strong class="kpi-value">{{ cargando ? '...' : pendientes }}</strong>
+      </div>
+      <div class="card kpi kpi-indigo">
+        <span class="kpi-label">Clientes atendidos</span>
+        <strong class="kpi-value">{{ cargando ? '...' : clientes.length }}</strong>
+      </div>
+      <div class="card kpi kpi-green">
+        <span class="kpi-label">Trabajos completados</span>
+        <strong class="kpi-value">{{ cargando ? '...' : completadas }}</strong>
+      </div>
     </div>
-    <div class="card kpi kpi-amber">
-      <span class="kpi-label">Solicitudes pendientes</span>
-      <strong class="kpi-value">{{ pendientes }}</strong>
-    </div>
-    <div class="card kpi kpi-indigo">
-      <span class="kpi-label">Clientes atendidos</span>
-      <strong class="kpi-value">{{ clientes.length }}</strong>
-    </div>
-    <div class="card kpi kpi-green">
-      <span class="kpi-label">Trabajos completados</span>
-      <strong class="kpi-value">{{ completadas }}</strong>
-    </div>
-  </div>
 
-  <div class="card quick-panel">
-    <h3>Accesos rápidos</h3>
-    <p>Administra tu catálogo de servicios o responde solicitudes nuevas en un clic.</p>
-    <div class="quick-grid">
-      <button type="button" class="quick-item" @click="$emit('ir', 'publicaciones')">
-        <strong>🛠️ Gestionar publicaciones</strong>
-        <span>Crea o actualiza tus oficios y zonas de atención</span>
-      </button>
-      <button type="button" class="quick-item" @click="$emit('ir', 'recibidas')">
-        <strong>📩 Revisar solicitudes</strong>
-        <span>Acepta, rechaza o marca trabajos completados</span>
-      </button>
-      <button type="button" class="quick-item" @click="$emit('ir', 'clientes')">
-        <strong>👥 Ver mis clientes</strong>
-        <span>Consulta el historial de personas que te han contratado</span>
-      </button>
+    <div v-if="recientes.length" class="card recientes-panel">
+      <div class="recientes-head">
+        <h3>Últimas solicitudes recibidas</h3>
+        <button type="button" class="btn-secondary btn-sm" @click="$emit('ir', 'recibidas')">
+          Ver todas ({{ recibidas.length }})
+        </button>
+      </div>
+
+      <div class="recientes-lista">
+        <div v-for="s in recientes" :key="s.id" class="reciente-item">
+          <div class="reciente-info">
+            <div class="reciente-top">
+              <strong>{{ s.cliente_nombre }}</strong>
+              <EstadoBadge :estado="s.estado" />
+            </div>
+            <span class="reciente-sub">{{ s.oficio }} · {{ fecha(s.creado_en) }}</span>
+            <p v-if="s.mensaje" class="reciente-msg">{{ s.mensaje }}</p>
+          </div>
+          <div v-if="s.estado === 'pendiente'" class="reciente-btns">
+            <button
+              type="button"
+              class="btn-success btn-sm"
+              :disabled="actualizandoId === s.id"
+              @click="responder(s, 'aceptada')"
+            >
+              Aceptar
+            </button>
+            <button
+              type="button"
+              class="btn-danger btn-sm"
+              :disabled="actualizandoId === s.id"
+              @click="responder(s, 'rechazada')"
+            >
+              Rechazar
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card quick-panel">
+      <h3>Accesos rápidos</h3>
+      <p>Administra tu catálogo de servicios o responde solicitudes nuevas en un clic.</p>
+      <div class="quick-grid">
+        <button type="button" class="quick-item" @click="$emit('ir', 'publicaciones')">
+          <strong>🛠️ Gestionar publicaciones</strong>
+          <span>Crea o actualiza tus oficios y zonas de atención</span>
+        </button>
+        <button type="button" class="quick-item" @click="$emit('ir', 'recibidas')">
+          <strong>📩 Revisar solicitudes</strong>
+          <span>Acepta, rechaza o marca trabajos completados</span>
+        </button>
+        <button type="button" class="quick-item" @click="$emit('ir', 'perfil')">
+          <strong>👤 Editar mi perfil</strong>
+          <span>Agrega tu oficio, teléfono y fotos de trabajos</span>
+        </button>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
+.resumen-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.resumen-wrap .section-head {
+  margin-bottom: 0;
+}
+
 .acciones {
   display: flex;
   gap: 0.5rem;
@@ -87,7 +159,6 @@ const completadas = computed(() => recibidas.value.filter((s) => s.estado === 'c
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
   gap: 1rem;
-  margin-bottom: 1.25rem;
 }
 
 .kpi {
@@ -121,8 +192,76 @@ const completadas = computed(() => recibidas.value.filter((s) => s.estado === 'c
   color: var(--text);
 }
 
+.recientes-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.recientes-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.recientes-head h3,
 .quick-panel h3 {
   font-size: 1.05rem;
+}
+
+.btn-sm {
+  padding: 0.38rem 0.75rem;
+  font-size: 0.85rem;
+}
+
+.recientes-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.reciente-item {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.85rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.reciente-info {
+  flex: 1;
+  min-width: 200px;
+}
+
+.reciente-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.reciente-sub {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin-top: 0.15rem;
+}
+
+.reciente-msg {
+  margin: 0.4rem 0 0;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.reciente-btns {
+  display: flex;
+  gap: 0.4rem;
 }
 
 .quick-panel p {

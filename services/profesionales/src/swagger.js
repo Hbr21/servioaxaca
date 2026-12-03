@@ -145,5 +145,56 @@ module.exports = {
         },
       },
     },
+    '/resenas/{usuarioId}': {
+      get: {
+        summary: 'Obtiene las reseñas y promedio de un profesional',
+        tags: ['Reseñas'],
+        parameters: [
+          {
+            in: 'path',
+            name: 'usuarioId',
+            required: true,
+            schema: { type: 'integer' },
+          },
+        ],
+        responses: {
+          200: { description: 'Promedio, total y lista de reseñas' },
+        },
+      },
+      post: {
+        summary: 'Permite a un cliente dejar una reseña a un profesional',
+        tags: ['Reseñas'],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            in: 'path',
+            name: 'usuarioId',
+            required: true,
+            schema: { type: 'integer' },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['calificacion'],
+                properties: {
+                  calificacion: { type: 'integer', minimum: 1, maximum: 5, example: 5 },
+                  comentario: { type: 'string', example: 'Excelente trabajo y puntual.' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          201: { description: 'Reseña creada' },
+          400: { description: 'Datos inválidos' },
+          401: { description: 'Token faltante o inválido' },
+          403: { description: 'Solo los clientes pueden dejar reseñas' },
+        },
+      },
+    },
   },
 };
